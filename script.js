@@ -3316,8 +3316,11 @@
       if (roundNum > 1) {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 16);
         this.player.stamina = 100;
+        this.enemy.stagger = 0;
         this.enemy.pose = "idle";
+        this.enemy.poseTimer = 0;
         this.player.pose = "idle";
+        this.player.poseTimer = 0;
       }
 
       this.showOverlay("none");
@@ -3330,16 +3333,31 @@
       if (this.mode === "fight") {
         this.mode = "pause";
         this.showOverlay("pause");
+        this.updateHUD();
       } else if (this.mode === "pause") {
         this.mode = "fight";
         this.showOverlay("none");
         this.lastFrameTime = performance.now();
+        this.updateHUD();
       }
     }
 
     returnToTitle() {
       this.clearGameoverTimeout();
       this.mode = "title";
+      this.round = 1;
+      this.roundTimeLeft = this.diff.roundSeconds;
+      this.restTimeLeft = this.diff.restSeconds;
+      this.warningPlayed = false;
+      this.lastBeepSec = null;
+      this.score = 0;
+      this.combo = 0;
+      this.maxCombo = 0;
+      this.hitsLanded = 0;
+      this.perfects = 0;
+      this.totalCues = 0;
+      this.forceCounterNext = false;
+      this.hitstopTimer = 0;
       this.activeCue = null;
       this.vfx.reset();
       this.player.reset(100);
