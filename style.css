@@ -519,11 +519,24 @@ body[data-phase="warning"] .hud-timer {
   border-color: var(--gold);
 }
 
+#btn-mute {
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(34, 197, 94, 0.12);
+}
+#btn-mute:hover {
+  border-color: #4ade80;
+  background: rgba(34, 197, 94, 0.22);
+}
 #btn-mute .icon-sound-off { display: none; }
 #btn-mute.is-muted {
   color: #fb7185;
   border-color: rgba(244, 63, 94, 0.6);
   background: rgba(244, 63, 94, 0.14);
+}
+#btn-mute.is-muted:hover {
+  border-color: #fb7185;
+  background: rgba(244, 63, 94, 0.24);
 }
 #btn-mute.is-muted .icon-sound-on { display: none; }
 #btn-mute.is-muted .icon-sound-off { display: block; }

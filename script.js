@@ -7,6 +7,7 @@
   const VIRTUAL_W = 1280;
   const VIRTUAL_H = 720;
   const STORAGE_KEY = "ringside_game_v1";
+  const MUTE_STORAGE_KEY = "ringside_muted_v1";
 
   // Single source of truth for ring geometry & dynamic fighter movement bounds
   const RING_BOUNDS = {
@@ -232,7 +233,27 @@
       this.ctx = null;
       this.master = null;
       this.noiseBuffer = null;
-      this.muted = false;
+      this.muted = this.loadMute();
+    }
+
+    loadMute() {
+      try {
+        return localStorage.getItem(MUTE_STORAGE_KEY) === "1";
+      } catch {
+        return false;
+      }
+    }
+
+    setMuted(flag) {
+      this.muted = Boolean(flag);
+      try {
+        localStorage.setItem(MUTE_STORAGE_KEY, this.muted ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      if (this.master && this.ctx) {
+        this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.015);
+      }
     }
 
     ensure() {
@@ -241,7 +262,7 @@
       if (!this.ctx) {
         this.ctx = new AC();
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.8;
+        this.master.gain.value = this.muted ? 0 : 0.8;
         this.master.connect(this.ctx.destination);
         const len = Math.floor(this.ctx.sampleRate * 0.6);
         this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -446,6 +467,189 @@
       g.connect(this.master);
       src.start(t);
       src.stop(t + 0.6);
+    }
+
+    /** Crisp airy swoosh for successful Slip dodges. */
+    playSlip() {
+      if (!this.canPlay()) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1600, t);
+      filter.frequency.exponentialRampToValueAtTime(420, t + 0.16);
+      filter.Q.setValueAtTime(2.2, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.32, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(this.master);
+      src.start(t);
+      src.stop(t + 0.19);
+    }
+
+    /** Short dull buzzer thud for EARLY, LATE, WRONG, or missed timing cues. */
+    playMiss() {
+      if (!this.canPlay()) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(175, t);
+      osc.frequency.exponentialRampToValueAtTime(92, t + 0.14);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(480, t);
+      g.gain.setValueAtTime(0.24, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    }
+
+    /** Explosive golden uppercut impact + rising brass triad chime for Counter Attacks. */
+    playCounter() {
+      if (!this.canPlay()) return;
+      this.playPunch("crit");
+      const t = this.ctx.currentTime;
+      [523.25, 659.25, 1046.5].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, t + i * 0.035);
+        g.gain.setValueAtTime(0.0001, t + i * 0.035);
+        g.gain.linearRampToValueAtTime(0.24, t + i * 0.035 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.035 + 0.28);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(t + i * 0.035);
+        osc.stop(t + i * 0.035 + 0.3);
+      });
+    }
+
+    /** Woozy wobble sweep when an opponent is stunned / staggered. */
+    playStagger() {
+      if (!this.canPlay()) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(340, t + 0.38);
+      lfo.frequency.setValueAtTime(14, t);
+      lfoGain.gain.setValueAtTime(48, t);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(t);
+      lfo.start(t);
+      osc.stop(t + 0.42);
+      lfo.stop(t + 0.42);
+    }
+
+    /** Crisp two-tone danger alert ping before incoming enemy attacks. */
+    playWarning(pitch = 1) {
+      if (!this.canPlay()) return;
+      const t = this.ctx.currentTime;
+      [660, 880].forEach((base, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(base * pitch, t + idx * 0.055);
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(1900, t + idx * 0.055);
+        g.gain.setValueAtTime(0.0001, t + idx * 0.055);
+        g.gain.linearRampToValueAtTime(0.12, t + idx * 0.055 + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.055 + 0.075);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(this.master);
+        osc.start(t + idx * 0.055);
+        osc.stop(t + idx * 0.055 + 0.09);
+      });
+    }
+
+    /** Quick subtle leather snap when raising a held guard. */
+    playGuardUp() {
+      if (!this.canPlay()) return;
+      const t = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(720, t);
+      filter.Q.setValueAtTime(2.0, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.2, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(this.master);
+      src.start(t);
+      src.stop(t + 0.07);
+    }
+
+    /** Sparkling rising chime on combo milestones (3, 5, 8, ...). */
+    playComboMilestone() {
+      if (!this.canPlay()) return;
+      const t = this.ctx.currentTime;
+      [659.25, 880, 1174.66].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, t + i * 0.045);
+        g.gain.setValueAtTime(0.14, t + i * 0.045);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.045 + 0.18);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(t + i * 0.045);
+        osc.stop(t + i * 0.045 + 0.2);
+      });
+    }
+
+    /** Clean arcade blip for UI button clicks, pause, and unmute confirmation. */
+    playClick(freq = 640) {
+      if (!this.canPlay()) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.18, t + 0.045);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.08);
+    }
+
+    /** Ascending/descending arcade pause tone. */
+    playPause(isPaused = true) {
+      if (!this.canPlay()) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(isPaused ? 520 : 380, t);
+      osc.frequency.exponentialRampToValueAtTime(isPaused ? 310 : 620, t + 0.1);
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.14);
     }
 
     playKO() {
@@ -3748,6 +3952,7 @@
 
       this.dom.diffBtns.forEach((btn) => {
         btn.addEventListener("click", () => {
+          this.audio.playClick(580);
           this.diffKey = btn.dataset.diff;
           this.diff = DIFFICULTIES[this.diffKey];
           this.dom.diffBtns.forEach((b) => b.classList.toggle("active", b === btn));
@@ -3761,21 +3966,26 @@
       });
 
       this.dom.btnPlay.addEventListener("click", () => this.startMatch());
-      this.dom.btnHelp.addEventListener("click", () => this.toggleInstructions());
-      this.dom.btnHowToPlay.addEventListener("click", () => this.openInstructions());
-      this.dom.btnCloseInstructions.addEventListener("click", () => this.closeInstructions());
+      this.dom.btnHelp.addEventListener("click", () => { this.audio.playClick(680); this.toggleInstructions(); });
+      this.dom.btnHowToPlay.addEventListener("click", () => { this.audio.playClick(680); this.openInstructions(); });
+      this.dom.btnCloseInstructions.addEventListener("click", () => { this.audio.playClick(540); this.closeInstructions(); });
       this.dom.btnRematch.addEventListener("click", () => this.startMatch());
       this.dom.btnRestartPause.addEventListener("click", () => this.startMatch());
       this.dom.btnNextRound.addEventListener("click", () => this.beginRound(this.round + 1));
       this.dom.btnResume.addEventListener("click", () => this.togglePause());
       this.dom.btnPause.addEventListener("click", () => this.togglePause());
-      this.dom.btnQuitTitle.addEventListener("click", () => this.returnToTitle());
-      this.dom.btnEndTitle.addEventListener("click", () => this.returnToTitle());
+      this.dom.btnQuitTitle.addEventListener("click", () => { this.audio.playClick(460); this.returnToTitle(); });
+      this.dom.btnEndTitle.addEventListener("click", () => { this.audio.playClick(460); this.returnToTitle(); });
+
+      // Sync initial persisted mute button UI immediately
+      this.syncMuteUI();
 
       this.dom.btnMute.addEventListener("click", () => {
-        this.audio.muted = !this.audio.muted;
-        this.dom.btnMute.classList.toggle("is-muted", this.audio.muted);
-        this.dom.btnMute.setAttribute("aria-pressed", String(this.audio.muted));
+        this.audio.setMuted(!this.audio.muted);
+        this.syncMuteUI();
+        if (!this.audio.muted) {
+          this.audio.playClick(760);
+        }
       });
 
       this.dom.btnFullscreen.addEventListener("click", () => this.toggleFullscreen());
@@ -3897,6 +4107,14 @@
     pulseButton(btn) {
       btn.classList.add("pressed");
       setTimeout(() => btn.classList.remove("pressed"), 110);
+    }
+
+    syncMuteUI() {
+      const m = this.audio.muted;
+      this.dom.btnMute.classList.toggle("is-muted", m);
+      this.dom.btnMute.setAttribute("aria-pressed", String(m));
+      this.dom.btnMute.setAttribute("aria-label", m ? "Unmute sound" : "Mute sound");
+      this.dom.btnMute.title = m ? "Unmute sound (M)" : "Mute sound (M)";
     }
 
     toggleFullscreen() {
@@ -4025,10 +4243,12 @@
       }
       if (this.mode === "fight") {
         this.mode = "pause";
+        this.audio.playPause(true);
         this.showOverlay("pause");
         this.updateHUD();
       } else if (this.mode === "pause") {
         this.mode = "fight";
+        this.audio.playPause(false);
         this.showOverlay("none");
         this.lastFrameTime = performance.now();
         this.updateHUD();
@@ -4108,6 +4328,7 @@
       if (enemyAttack) {
         this.enemy.setPose(enemyAttack.windupPose, dur + 0.14);
         this.audio.playWhoosh(enemyAttack.whooshPitch);
+        this.audio.playWarning(enemyAttack.key === "straight_jab" ? 1.15 : enemyAttack.key === "power_hook" ? 0.95 : 0.8);
       } else {
         this.audio.playWhoosh(1.25);
       }
@@ -4133,7 +4354,13 @@
           this.player.stamina = Math.max(0, this.player.stamina - 6);
           const pose = action === "counter" ? "uppercut" : action;
           this.player.setPose(pose, pose === "uppercut" ? 0.34 : 0.22);
-          this.audio.playWhoosh(action === "heavy" || action === "counter" ? 0.85 : 1.15);
+          if (action === "block") {
+            this.audio.playGuardUp();
+          } else if (action === "slip") {
+            this.audio.playSlip();
+          } else {
+            this.audio.playWhoosh(action === "heavy" || action === "counter" ? 0.82 : 1.18);
+          }
         }
         return;
       }
@@ -4178,6 +4405,7 @@
 
         if (isPerfect) {
           this.audio.playParry();
+          this.audio.playStagger();
           this.player.stamina = Math.min(100, this.player.stamina + 18);
           this.enemy.stagger = Math.min(100, this.enemy.stagger + 55);
           this.enemy.setPose("stagger", 1.45);
@@ -4190,7 +4418,11 @@
           this.vfx.spawnPopup(defensePos.x + 25, defensePos.y - 60, cue.type === "slip" ? "PERFECT SLIP!" : "PARRY!", "#fde047", 1.15);
           this.renderer.exciteCrowd(0.75);
         } else {
-          this.audio.playBlockThud();
+          if (cue.type === "slip") {
+            this.audio.playSlip();
+          } else {
+            this.audio.playBlockThud();
+          }
           this.enemy.stagger = Math.min(100, this.enemy.stagger + 22);
           this.score += Math.round(90 * mult);
           this.vfx.spawnBlockFX(defensePos.x + 12, defensePos.y, false);
@@ -4214,11 +4446,15 @@
         const impactX = impactAnchor.x + 10;
         const impactY = isCounter ? this.enemy.baseY - 290 : this.enemy.baseY - 265;
         const punchTier = isCounter || (isPerfect && cue.type === "heavy") ? "crit" : cue.type === "heavy" ? "heavy" : "light";
-        this.audio.playPunch(punchTier);
         if (isCounter) {
+          this.audio.playCounter();
           this.vfx.spawnCounterFX(impactX, impactY);
         } else {
+          this.audio.playPunch(punchTier);
           this.vfx.spawnPunchFX(impactX, impactY, punchTier, 1);
+        }
+        if (this.combo === 3 || this.combo === 5 || this.combo === 8 || this.combo === 12) {
+          this.audio.playComboMilestone();
         }
         this.vfx.addShake(isCounter ? 20 : isPerfect ? 14 : 7);
         this.vfx.addZoom(isCounter ? 0.055 : isPerfect ? 0.03 : 0.012);
@@ -4275,7 +4511,7 @@
         }
         this.renderer.exciteCrowd(0.45);
       } else {
-        this.audio.playBlockThud();
+        this.audio.playMiss();
         this.player.stamina = Math.max(0, this.player.stamina - 8);
         this.vfx.spawnPopup(this.enemy.baseX - 80, this.enemy.baseY - 330, label, "#fb7185", 0.9);
       }
