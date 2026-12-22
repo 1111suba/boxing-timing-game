@@ -1743,12 +1743,12 @@
       });
     }
 
-    drawScreenFlash(ctx) {
+    drawScreenFlash(ctx, bleedX = 0, bleedY = 0) {
       if (this.flashAlpha <= 0.01) return;
       ctx.save();
       ctx.globalAlpha = this.flashAlpha;
       ctx.fillStyle = this.flashColor;
-      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+      ctx.fillRect(-bleedX, -bleedY, VIRTUAL_W + bleedX * 2, VIRTUAL_H + bleedY * 2);
       ctx.restore();
     }
   }
@@ -1985,9 +1985,11 @@
         this.drawTimingBar(ctx, game.activeCue, game.diff);
       }
 
-      // World VFX & impact screen flash
+      // World VFX & full-bleed impact screen flash
+      const flashBleedX = Math.max(400, this.viewport.offsetX / this.viewport.scale + 80);
+      const flashBleedY = Math.max(180, this.viewport.offsetY / this.viewport.scale + 80);
       game.vfx.drawWorld(ctx);
-      game.vfx.drawScreenFlash(ctx);
+      game.vfx.drawScreenFlash(ctx, flashBleedX, flashBleedY);
 
       ctx.restore();
     }
@@ -2587,9 +2589,30 @@
       ctx.fillStyle = trimGrad;
       ctx.fillRect(-bleedX, frontY, VIRTUAL_W + bleedX * 2, 7);
 
+      // Diagonal corner racing stripes on apron for bold arcade flair
+      ctx.save();
+      ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+      ctx.beginPath();
+      ctx.moveTo(0, frontY + 7);
+      ctx.lineTo(130, frontY + 7);
+      ctx.lineTo(80, frontY + 76);
+      ctx.lineTo(-40, frontY + 76);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(244, 63, 94, 0.16)";
+      ctx.beginPath();
+      ctx.moveTo(VIRTUAL_W, frontY + 7);
+      ctx.lineTo(VIRTUAL_W - 130, frontY + 7);
+      ctx.lineTo(VIRTUAL_W - 80, frontY + 76);
+      ctx.lineTo(VIRTUAL_W + 40, frontY + 76);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
       // Thin secondary gold stripe near bottom of apron
-      ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
-      ctx.fillRect(-bleedX, frontY + 74, VIRTUAL_W + bleedX * 2, 2);
+      ctx.fillStyle = "rgba(250, 204, 21, 0.28)";
+      ctx.fillRect(-bleedX, frontY + 74, VIRTUAL_W + bleedX * 2, 2.5);
 
       // Repeating apron branding typography with subtle dividers
       ctx.save();
@@ -2692,11 +2715,15 @@
       ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
       ctx.fillRect(x - 5, topY + 34, 6, height - 48);
 
-      // Base ring skirt collar
+      // Base ring skirt collar with glowing corner LED accent strip
       ctx.fillStyle = "#0b1120";
       ctx.fillRect(x - 25, topY + height - 10, 50, 13);
-      ctx.fillStyle = "rgba(250, 204, 21, 0.55)";
-      ctx.fillRect(x - 25, topY + height - 10, 50, 2.5);
+      ctx.save();
+      ctx.fillStyle = brightColor;
+      ctx.shadowColor = brightColor;
+      ctx.shadowBlur = 12;
+      ctx.fillRect(x - 24, topY + height - 10, 48, 3);
+      ctx.restore();
     }
 
     /** Subtle pre-attack glint right before the opponent launches a scheduled strike. */
@@ -2852,26 +2879,51 @@
 
       ctx.save();
 
-      // Dashed GOOD window outer guide ring so player sees the timing zone clearly
-      ctx.strokeStyle = "rgba(74, 222, 128, 0.35)";
+      // 4 snappy arcade lock-on corner brackets converging onto the target circle
+      const brkDist = targetR + 10 + clamp(1 - cue.progress, 0, 1) * 44;
+      const brkLen = 13;
+      ctx.strokeStyle = inPerfect ? "#fde047" : sweetColor;
+      ctx.lineWidth = inPerfect ? 4.5 : 3;
+      ctx.globalAlpha = clamp(0.45 + cue.progress * 0.55, 0.45, 1);
+      [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].forEach(([sx, sy]) => {
+        const bx = x + sx * brkDist;
+        const by = y + sy * brkDist;
+        ctx.beginPath();
+        ctx.moveTo(bx - sx * brkLen, by);
+        ctx.lineTo(bx, by);
+        ctx.lineTo(bx, by - sy * brkLen);
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+
+      // Dashed GOOD window outer guide ring
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.4)";
       ctx.lineWidth = 3;
       ctx.setLineDash([7, 6]);
       ctx.beginPath();
-      ctx.arc(x, y, targetR + 22, 0, Math.PI * 2);
+      ctx.arc(x, y, targetR + 20, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Subtle dark backing disc
-      ctx.fillStyle = "rgba(6, 9, 18, 0.64)";
+      // Rich radial dark backing disc
+      const discGrad = ctx.createRadialGradient(x, y - 10, 6, x, y, targetR);
+      discGrad.addColorStop(0, inPerfect ? "rgba(66, 46, 4, 0.86)" : "rgba(15, 23, 42, 0.82)");
+      discGrad.addColorStop(1, "rgba(4, 7, 15, 0.88)");
+      ctx.fillStyle = discGrad;
       ctx.beginPath();
       ctx.arc(x, y, targetR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Radial fill countdown arc hugging the target disc
+      // Radial fill countdown arc hugging inside edge
       const fillProg = clamp(cue.progress, 0, 1);
       ctx.strokeStyle = sweetColor;
-      ctx.globalAlpha = 0.38;
-      ctx.lineWidth = 10;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 9;
       ctx.beginPath();
       ctx.arc(x, y, targetR - 5, -Math.PI * 0.5, -Math.PI * 0.5 + fillProg * Math.PI * 2);
       ctx.stroke();
@@ -2881,7 +2933,7 @@
       ctx.strokeStyle = sweetColor;
       ctx.lineWidth = inPerfect ? 8.5 : 5.5;
       ctx.shadowColor = sweetColor;
-      ctx.shadowBlur = inPerfect ? 28 : 12;
+      ctx.shadowBlur = inPerfect ? 30 : 14;
       ctx.beginPath();
       ctx.arc(x, y, targetR, 0, Math.PI * 2);
       ctx.stroke();
@@ -2890,37 +2942,47 @@
       if (outerR > 12) {
         ctx.shadowBlur = 0;
         ctx.strokeStyle = inPerfect ? "#ffffff" : meta.color;
-        ctx.globalAlpha = clamp(0.38 + cue.progress * 0.62, 0.38, 1);
+        ctx.globalAlpha = clamp(0.42 + cue.progress * 0.58, 0.42, 1);
         ctx.lineWidth = inPerfect ? 7 : 5;
         ctx.beginPath();
         ctx.arc(x, y, Math.max(8, outerR), 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Action / NOW! label inside ring
+      // Action / NOW! label + crisp rounded keycap pill inside target disc
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 0;
       ctx.fillStyle = inPerfect ? "#fde047" : "#ffffff";
-      ctx.font = "900 18px system-ui, -apple-system, sans-serif";
+      ctx.font = "900 18px Impact, 'Arial Black', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(inPerfect ? "NOW!" : meta.label, x, y - 7);
+      ctx.fillText(inPerfect ? "NOW!" : meta.label, x, y - 9);
 
-      ctx.fillStyle = inPerfect ? "#ffffff" : meta.color;
-      ctx.font = "800 14px ui-monospace, Menlo, monospace";
-      ctx.fillText(meta.keyHint, x, y + 16);
+      const pillText = meta.keyHint;
+      ctx.font = "800 11px ui-monospace, Menlo, monospace";
+      const pw = Math.max(46, ctx.measureText(pillText).width + 14);
+      ctx.fillStyle = inPerfect ? "#fde047" : "rgba(255, 255, 255, 0.14)";
+      ctx.strokeStyle = inPerfect ? "#fef08a" : meta.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      roundRectPath(ctx, x - pw * 0.5, y + 6, pw, 18, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = inPerfect ? "#1a0f02" : "#ffffff";
+      ctx.fillText(pillText, x, y + 15.5);
 
       ctx.restore();
     }
 
     /**
-     * Precision horizontal timing indicator on the front apron showing exact GOOD / PERFECT
+     * Broadcast-grade horizontal timing gauge on the front apron showing exact GOOD / PERFECT
      * hit windows synchronized to the real input-grading thresholds.
      */
     drawTimingBar(ctx, cue, diff) {
       const meta = ACTION_META[cue.type];
-      const barW = 460;
-      const barH = 18;
+      const barW = 500;
+      const barH = 20;
       const barX = (VIRTUAL_W - barW) * 0.5;
       const barY = 668;
       const totalSpan = cue.duration + diff.goodWindow;
@@ -2937,71 +2999,109 @@
 
       ctx.save();
 
-      // Bar container backing
-      ctx.fillStyle = "rgba(6, 10, 20, 0.88)";
-      ctx.strokeStyle = inPerfect ? "#fde047" : cue.enemyAttack ? cue.enemyAttack.color : "rgba(255,255,255,0.22)";
-      ctx.lineWidth = 2.5;
+      // Metallic angled frame backing
+      ctx.fillStyle = "rgba(5, 8, 18, 0.92)";
+      ctx.strokeStyle = inPerfect ? "#fde047" : cue.enemyAttack ? cue.enemyAttack.color : "rgba(250, 204, 21, 0.42)";
+      ctx.lineWidth = 2.8;
+      ctx.shadowColor = inPerfect ? "rgba(250, 204, 21, 0.55)" : "rgba(0,0,0,0.6)";
+      ctx.shadowBlur = inPerfect ? 18 : 10;
       ctx.beginPath();
-      roundRectPath(ctx, barX - 6, barY - 5, barW + 12, barH + 10, 14);
+      roundRectPath(ctx, barX - 8, barY - 6, barW + 16, barH + 12, 12);
       ctx.fill();
       ctx.stroke();
+      ctx.shadowBlur = 0;
 
       // Clip interior bar zones cleanly
       ctx.save();
       ctx.beginPath();
-      roundRectPath(ctx, barX, barY, barW, barH, 9);
+      roundRectPath(ctx, barX, barY, barW, barH, 8);
       ctx.clip();
 
-      // Base dark track
-      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+      // Dark base track + subtle rhythm tick marks
+      ctx.fillStyle = "rgba(255, 255, 255, 0.07)";
       ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+      for (let i = 1; i < 10; i++) {
+        ctx.fillRect(barX + (barW * i) / 10, barY, 1.5, barH);
+      }
 
-      // GOOD zone (emerald)
-      ctx.fillStyle = "rgba(74, 222, 128, 0.45)";
+      // GOOD window (emerald gradient)
+      const goodGrad = ctx.createLinearGradient(sweetX - goodHalfW, 0, sweetX + goodHalfW, 0);
+      goodGrad.addColorStop(0, "rgba(34, 197, 94, 0.35)");
+      goodGrad.addColorStop(0.5, "rgba(74, 222, 128, 0.72)");
+      goodGrad.addColorStop(1, "rgba(34, 197, 94, 0.35)");
+      ctx.fillStyle = goodGrad;
       ctx.fillRect(sweetX - goodHalfW, barY, goodHalfW * 2, barH);
 
-      // PERFECT zone (gold)
-      ctx.fillStyle = "#fde047";
+      // PERFECT core (radiant gold)
+      const perfGrad = ctx.createLinearGradient(sweetX - perfHalfW, 0, sweetX + perfHalfW, 0);
+      perfGrad.addColorStop(0, "#f59e0b");
+      perfGrad.addColorStop(0.5, "#fef08a");
+      perfGrad.addColorStop(1, "#f59e0b");
+      ctx.fillStyle = perfGrad;
       ctx.fillRect(sweetX - perfHalfW, barY, perfHalfW * 2, barH);
 
-      // Elapsed progress fill behind marker
-      ctx.fillStyle = inPerfect
-        ? "rgba(253, 224, 71, 0.45)"
-        : cue.enemyAttack
-          ? "rgba(244, 63, 94, 0.35)"
-          : "rgba(56, 189, 248, 0.32)";
+      // Elapsed beam trail behind laser needle
+      const trailGrad = ctx.createLinearGradient(barX, 0, markerX, 0);
+      trailGrad.addColorStop(0, "rgba(255,255,255,0)");
+      trailGrad.addColorStop(
+        1,
+        inPerfect ? "rgba(254, 240, 138, 0.65)" : cue.enemyAttack ? "rgba(244, 63, 94, 0.52)" : "rgba(56, 189, 248, 0.5)"
+      );
+      ctx.fillStyle = trailGrad;
       ctx.fillRect(barX, barY, markerX - barX, barH);
 
+      // Top glossy bar sheen
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.fillRect(barX, barY, barW, barH * 0.42);
       ctx.restore();
 
-      // Exact center strike target tick
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 3;
+      // Exact center strike diamond + line
+      ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.moveTo(sweetX, barY - 4);
-      ctx.lineTo(sweetX, barY + barH + 4);
+      ctx.moveTo(sweetX, barY - 9);
+      ctx.lineTo(sweetX + 6, barY - 3);
+      ctx.lineTo(sweetX, barY + 3);
+      ctx.lineTo(sweetX - 6, barY - 3);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sweetX, barY + 2);
+      ctx.lineTo(sweetX, barY + barH + 5);
       ctx.stroke();
 
-      // Racing timing needle
+      // Glowing racing laser needle
       ctx.fillStyle = inPerfect ? "#fde047" : inGood ? "#4ade80" : "#ffffff";
-      ctx.shadowColor = inPerfect ? "#fde047" : "#ffffff";
-      ctx.shadowBlur = inPerfect ? 18 : 8;
+      ctx.shadowColor = inPerfect ? "#fde047" : inGood ? "#4ade80" : "#ffffff";
+      ctx.shadowBlur = inPerfect ? 20 : 10;
       ctx.beginPath();
       roundRectPath(ctx, markerX - 5, barY - 7, 10, barH + 14, 5);
       ctx.fill();
       ctx.shadowBlur = 0;
 
-      // Crisp prompt label directly above the timing bar
+      // Prompt pill tag cleanly above bar
       const tagText = inPerfect
-        ? `NOW!  ${meta.label} [${meta.keyHint}]`
+        ? `★ NOW!  ${meta.label} [${meta.keyHint}] ★`
         : cue.enemyAttack
           ? `WARNING: ${cue.enemyAttack.label}  →  ${meta.label} [${meta.keyHint}]`
-          : `${meta.label} [${meta.keyHint}]`;
-      ctx.font = "900 13px ui-monospace, Menlo, monospace";
+          : `${meta.label}  [${meta.keyHint}]`;
+      ctx.font = "900 12px ui-monospace, Menlo, monospace";
+      const tagW = Math.max(180, ctx.measureText(tagText).width + 24);
+      ctx.fillStyle = "rgba(5, 8, 18, 0.9)";
+      ctx.strokeStyle = inPerfect ? "#fde047" : cue.enemyAttack ? "#f43f5e" : meta.color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      roundRectPath(ctx, VIRTUAL_W * 0.5 - tagW * 0.5, barY - 30, tagW, 19, 999);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      ctx.fillStyle = inPerfect ? "#fde047" : cue.enemyAttack ? "#fb7185" : meta.color;
-      ctx.fillText(tagText, VIRTUAL_W * 0.5, barY - 10);
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = inPerfect ? "#fde047" : cue.enemyAttack ? "#fda4af" : "#f8fafc";
+      ctx.fillText(tagText, VIRTUAL_W * 0.5, barY - 20);
 
       ctx.restore();
     }
@@ -3099,16 +3199,19 @@
         playerScore: document.getElementById("player-score"),
         playerHpFill: document.getElementById("player-hp-fill"),
         playerHpTrail: document.getElementById("player-hp-trail"),
+        playerHpText: document.getElementById("player-hp-text"),
         playerStaminaFill: document.getElementById("player-stamina-fill"),
         comboBadge: document.getElementById("combo-badge"),
         enemyName: document.getElementById("enemy-name"),
         enemyHpFill: document.getElementById("enemy-hp-fill"),
         enemyHpTrail: document.getElementById("enemy-hp-trail"),
+        enemyHpText: document.getElementById("enemy-hp-text"),
         enemyStaggerFill: document.getElementById("enemy-stagger-fill"),
         enemyStatus: document.getElementById("enemy-status"),
         hudPhase: document.getElementById("hud-phase"),
         hudTimer: document.getElementById("hud-timer"),
         hudRound: document.getElementById("hud-round"),
+        hudRoundDots: document.getElementById("hud-round-dots"),
         btnHelp: document.getElementById("btn-help"),
         btnHowToPlay: document.getElementById("btn-how-to-play"),
         btnCloseInstructions: document.getElementById("btn-close-instructions"),
@@ -3799,11 +3902,13 @@
 
       this.dom.playerHpFill.style.width = `${pPct}%`;
       this.dom.playerHpTrail.style.width = `${pPct}%`;
+      this.dom.playerHpText.textContent = String(Math.ceil(this.player.hp));
       this.dom.playerHpFill.parentElement.setAttribute("aria-valuenow", String(Math.round(pPct)));
       this.dom.playerHpFill.classList.toggle("hp-low", pPct > 0 && pPct <= 25);
 
       this.dom.enemyHpFill.style.width = `${ePct}%`;
       this.dom.enemyHpTrail.style.width = `${ePct}%`;
+      this.dom.enemyHpText.textContent = String(Math.ceil(this.enemy.hp));
       this.dom.enemyHpFill.parentElement.setAttribute("aria-valuenow", String(Math.round(ePct)));
       this.dom.enemyHpFill.classList.toggle("hp-low", ePct > 0 && ePct <= 25);
 
@@ -3813,10 +3918,26 @@
       this.dom.enemyStatus.classList.toggle("staggered", this.enemy.pose === "stagger");
 
       this.dom.playerScore.textContent = String(this.score);
-      this.dom.comboBadge.textContent = `${this.combo} HIT`;
+      const comboMult = (1 + Math.min(this.combo, 12) * 0.1).toFixed(1);
+      this.dom.comboBadge.textContent = this.combo >= 3 ? `${this.combo} HIT  ×${comboMult}` : `${this.combo} HIT`;
       this.dom.comboBadge.classList.toggle("hot", this.combo >= 3);
 
       this.dom.hudRound.textContent = `R${this.round} / ${this.diff.rounds}`;
+      if (this.dom.hudRoundDots) {
+        let dotsHtml = "";
+        for (let i = 1; i <= this.diff.rounds; i++) {
+          const cls = i < this.round || (this.mode === "gameover" && this.player.hp > 0)
+            ? "r-dot done"
+            : i === this.round
+              ? "r-dot now"
+              : "r-dot";
+          dotsHtml += `<span class="${cls}"></span>`;
+        }
+        if (this.dom.hudRoundDots.dataset.sig !== `${this.round}-${this.diff.rounds}-${this.mode}`) {
+          this.dom.hudRoundDots.dataset.sig = `${this.round}-${this.diff.rounds}-${this.mode}`;
+          this.dom.hudRoundDots.innerHTML = dotsHtml;
+        }
+      }
       this.dom.hudTimer.textContent = formatMMSS(this.mode === "rest" ? this.restTimeLeft : this.roundTimeLeft);
 
       if (this.mode === "rest") {

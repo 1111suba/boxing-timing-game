@@ -3,69 +3,87 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="description" content="RINGSIDE — A stylish 2D arcade boxing timing game with round timer, combos, parries, counters, and synthesized Web Audio SFX." />
-  <title>RINGSIDE — 2D Boxing Timing Game</title>
+  <meta name="description" content="RINGSIDE — Championship 2D arcade boxing timing game with slanted health bars, animated ring, combos, parries, counters, and Web Audio SFX." />
+  <title>RINGSIDE — Arcade Boxing Championship</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body data-state="title" data-phase="idle">
   <div class="game-shell">
-    <!-- Top HUD Scoreboard -->
+    <!-- ==================== BROADCAST ARCADE HUD ==================== -->
     <header class="hud-bar" aria-label="Match scoreboard">
-      <!-- Player Panel -->
+      <!-- Blue Corner: Player -->
       <div class="fighter-hud hud-player">
-        <div class="fighter-meta">
-          <span class="corner-tag blue">YOU</span>
-          <span class="fighter-name">BLUE KID</span>
-          <span id="player-score" class="fighter-score">0</span>
+        <div class="corner-emblem emblem-blue" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="currentColor">
+            <path d="M16 3l3.6 7.3L28 11.5l-6 5.8 1.4 8.2L16 21.6 8.6 25.5 10 17.3l-6-5.8 8.4-1.2L16 3z" />
+          </svg>
         </div>
-        <div class="bar-track hp-track" role="progressbar" aria-label="Player health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-          <div id="player-hp-trail" class="bar-trail"></div>
-          <div id="player-hp-fill" class="bar-fill hp-player"></div>
-        </div>
-        <div class="sub-bars">
-          <div class="bar-track stamina-track" aria-label="Player stamina">
-            <div id="player-stamina-fill" class="bar-fill stamina-fill"></div>
+        <div class="fighter-hud-body">
+          <div class="fighter-meta">
+            <span class="corner-tag blue">BLUE</span>
+            <span class="fighter-name">BLUE KID</span>
+            <span id="player-score" class="fighter-score" title="Score">0</span>
           </div>
-          <span id="combo-badge" class="combo-badge" aria-live="polite">0 HIT</span>
+          <div class="hp-frame hp-frame-left">
+            <div class="bar-track hp-track" role="progressbar" aria-label="Player health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div id="player-hp-trail" class="bar-trail"></div>
+              <div id="player-hp-fill" class="bar-fill hp-player"></div>
+              <div class="bar-segments" aria-hidden="true"></div>
+              <div class="bar-gloss" aria-hidden="true"></div>
+            </div>
+            <span id="player-hp-text" class="hp-readout">100</span>
+          </div>
+          <div class="sub-bars">
+            <div class="sub-meter-wrap">
+              <span class="sub-label">STM</span>
+              <div class="bar-track stamina-track" aria-label="Player stamina">
+                <div id="player-stamina-fill" class="bar-fill stamina-fill"></div>
+              </div>
+            </div>
+            <span id="combo-badge" class="combo-badge" aria-live="polite">0 HIT</span>
+          </div>
         </div>
       </div>
 
-      <!-- Center Round Timer -->
+      <!-- Center Championship Clock Unit -->
       <div class="round-hud">
         <div class="round-clock-wrap">
           <span id="hud-phase" class="hud-phase">READY</span>
           <span id="hud-timer" class="hud-timer">01:30</span>
-          <span id="hud-round" class="hud-round">R1 / 3</span>
+          <div class="round-meta-row">
+            <span id="hud-round" class="hud-round">R1 / 3</span>
+            <span id="hud-round-dots" class="hud-round-dots" aria-hidden="true"></span>
+          </div>
         </div>
         <div class="hud-mini-actions">
           <button id="btn-help" class="hud-icon-btn" type="button" title="How to Play (H)" aria-label="How to play">
-            <span aria-hidden="true" style="font-weight:900;font-size:0.9rem;line-height:1;">?</span>
+            <span aria-hidden="true">?</span>
           </button>
           <button id="btn-pause" class="hud-icon-btn" type="button" title="Pause (P / Esc)" aria-label="Pause game">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
               <rect x="6" y="4" width="4" height="16" rx="1"></rect>
               <rect x="14" y="4" width="4" height="16" rx="1"></rect>
             </svg>
           </button>
           <button id="btn-mute" class="hud-icon-btn" type="button" title="Mute / Unmute (M)" aria-label="Mute sound" aria-pressed="false">
-            <svg class="icon-sound-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="icon-sound-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
             </svg>
-            <svg class="icon-sound-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="icon-sound-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <line x1="22" y1="9" x2="16" y2="15"></line>
               <line x1="16" y1="9" x2="22" y2="15"></line>
             </svg>
           </button>
           <button id="btn-fullscreen" class="hud-icon-btn" type="button" title="Fullscreen (F)" aria-label="Toggle fullscreen">
-            <svg class="icon-fs-enter" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="icon-fs-enter" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="15 3 21 3 21 9"></polyline>
               <polyline points="9 21 3 21 3 15"></polyline>
               <line x1="21" y1="3" x2="14" y2="10"></line>
               <line x1="3" y1="21" x2="10" y2="14"></line>
             </svg>
-            <svg class="icon-fs-exit" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="icon-fs-exit" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="4 14 10 14 10 20"></polyline>
               <polyline points="20 10 14 10 14 4"></polyline>
               <line x1="14" y1="10" x2="21" y2="3"></line>
@@ -75,66 +93,109 @@
         </div>
       </div>
 
-      <!-- Opponent Panel -->
+      <!-- Red Corner: Opponent -->
       <div class="fighter-hud hud-enemy">
-        <div class="fighter-meta">
-          <span id="enemy-name" class="fighter-name">IRON JAW</span>
-          <span class="corner-tag red">CPU</span>
-        </div>
-        <div class="bar-track hp-track hp-track-right" role="progressbar" aria-label="Opponent health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-          <div id="enemy-hp-trail" class="bar-trail"></div>
-          <div id="enemy-hp-fill" class="bar-fill hp-enemy"></div>
-        </div>
-        <div class="sub-bars sub-bars-right">
-          <span id="enemy-status" class="enemy-status">GUARD UP</span>
-          <div class="bar-track stagger-track" aria-label="Opponent stagger meter">
-            <div id="enemy-stagger-fill" class="bar-fill stagger-fill"></div>
+        <div class="fighter-hud-body">
+          <div class="fighter-meta">
+            <span id="enemy-name" class="fighter-name">IRON JAW</span>
+            <span class="corner-tag red">CPU</span>
           </div>
+          <div class="hp-frame hp-frame-right">
+            <span id="enemy-hp-text" class="hp-readout">240</span>
+            <div class="bar-track hp-track hp-track-right" role="progressbar" aria-label="Opponent health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div id="enemy-hp-trail" class="bar-trail"></div>
+              <div id="enemy-hp-fill" class="bar-fill hp-enemy"></div>
+              <div class="bar-segments" aria-hidden="true"></div>
+              <div class="bar-gloss" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="sub-bars sub-bars-right">
+            <span id="enemy-status" class="enemy-status">GUARD UP</span>
+            <div class="sub-meter-wrap sub-meter-right">
+              <div class="bar-track stagger-track" aria-label="Opponent stagger meter">
+                <div id="enemy-stagger-fill" class="bar-fill stagger-fill"></div>
+              </div>
+              <span class="sub-label">DZE</span>
+            </div>
+          </div>
+        </div>
+        <div class="corner-emblem emblem-red" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="currentColor">
+            <path d="M16 3L6 9v7c0 6.2 4.3 11.4 10 13 5.7-1.6 10-6.8 10-13V9L16 3zm0 6.5l4.5 2.7v3.6c0 3.1-1.9 5.8-4.5 6.8-2.6-1-4.5-3.7-4.5-6.8v-3.6L16 9.5z" />
+          </svg>
         </div>
       </div>
     </header>
 
-    <!-- 2D Boxing Arena Canvas Stage -->
+    <!-- ==================== 2D BOXING ARENA STAGE ==================== -->
     <main class="arena-wrap">
       <canvas id="game-canvas" aria-label="2D Boxing Ring Arena">
         Your browser does not support HTML5 Canvas.
       </canvas>
 
-      <!-- TITLE OVERLAY (Live animated ring visible behind!) -->
+      <!-- MAIN MENU / TITLE OVERLAY -->
       <section id="overlay-title" class="overlay overlay-visible" aria-label="Start screen">
+        <div class="title-vs-glow title-vs-blue" aria-hidden="true"></div>
+        <div class="title-vs-glow title-vs-red" aria-hidden="true"></div>
+
         <div class="title-card">
-          <div class="title-eyebrow">
-            <span class="eyebrow-dot"></span>
-            2D BOXING TIMING GAME
-          </div>
-          <h1 class="game-title">RINGSIDE</h1>
-          <p class="game-subtitle">Hit the beat. Parry the hook. Take the belt.</p>
-
-          <div class="difficulty-row" role="group" aria-label="Select difficulty">
-            <button class="diff-btn" type="button" data-diff="rookie">
-              <strong>Rookie</strong>
-              <span>3×1:00 · Wide</span>
-            </button>
-            <button class="diff-btn active" type="button" data-diff="contender">
-              <strong>Contender</strong>
-              <span>3×1:30 · Classic</span>
-            </button>
-            <button class="diff-btn" type="button" data-diff="champion">
-              <strong>Champion</strong>
-              <span>5×1:30 · Fast</span>
-            </button>
+          <div class="crown-crest" aria-hidden="true">
+            <svg viewBox="0 0 96 40" width="76" height="32" fill="none">
+              <defs>
+                <linearGradient id="goldBelt" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fef08a" />
+                  <stop offset="55%" stop-color="#facc15" />
+                  <stop offset="100%" stop-color="#ca8a04" />
+                </linearGradient>
+              </defs>
+              <path d="M10 26L4 10l20 9L48 4l24 15 20-9-6 16c-12 6-24 9-38 9s-26-3-38-9z" fill="url(#goldBelt)" stroke="#422006" stroke-width="3" stroke-linejoin="round" />
+              <circle cx="48" cy="21" r="5" fill="#f43f5e" stroke="#fff7ed" stroke-width="1.8" />
+              <circle cx="29" cy="24" r="3" fill="#38bdf8" />
+              <circle cx="67" cy="24" r="3" fill="#38bdf8" />
+            </svg>
           </div>
 
-          <button id="btn-play" class="cta-btn" type="button">
-            <span>ENTER THE RING</span>
-          </button>
+          <h1 class="game-title" data-text="RINGSIDE">RINGSIDE</h1>
+          <div class="title-ribbon">
+            <span>ARCADE BOXING CHAMPIONSHIP</span>
+          </div>
 
-          <button id="btn-how-to-play" class="ghost-btn title-help-btn" type="button">
-            How to Play
-          </button>
+          <div class="difficulty-row" role="group" aria-label="Select opponent">
+            <button class="diff-btn diff-rookie" type="button" data-diff="rookie">
+              <span class="diff-tier">ROOKIE</span>
+              <strong>Bruiser Ben</strong>
+              <span class="diff-stars" aria-hidden="true">★☆☆</span>
+              <span class="diff-meta">3 × 1:00</span>
+            </button>
+            <button class="diff-btn diff-contender active" type="button" data-diff="contender">
+              <span class="diff-tier">CONTENDER</span>
+              <strong>Iron Jaw</strong>
+              <span class="diff-stars" aria-hidden="true">★★☆</span>
+              <span class="diff-meta">3 × 1:30</span>
+            </button>
+            <button class="diff-btn diff-champion" type="button" data-diff="champion">
+              <span class="diff-tier">CHAMPION</span>
+              <strong>King Viper</strong>
+              <span class="diff-stars" aria-hidden="true">★★★</span>
+              <span class="diff-meta">5 × 1:30</span>
+            </button>
+          </div>
 
-          <div class="best-score-line">
-            Best Score: <strong id="best-score-value">0</strong>
+          <div class="menu-cta-group">
+            <button id="btn-play" class="cta-btn cta-play" type="button">
+              <span class="cta-shine" aria-hidden="true"></span>
+              <span class="cta-label">PLAY FIGHT</span>
+            </button>
+
+            <button id="btn-how-to-play" class="ghost-btn title-help-btn" type="button">
+              HOW TO PLAY
+            </button>
+          </div>
+
+          <div class="best-score-badge">
+            <span class="trophy-icon" aria-hidden="true">★</span>
+            <span>BEST SCORE</span>
+            <strong id="best-score-value">0</strong>
           </div>
 
           <div class="key-legend" aria-label="Controls">
@@ -154,7 +215,7 @@
           <h2>Rules of the Ring</h2>
 
           <p class="instructions-intro">
-            Press the matching key or bottom button right when the shrinking ring hits the circle —
+            Press the matching key or arcade button right when the reticle locks on —
             <strong class="txt-gold">gold (NOW!)</strong> for <strong>PERFECT</strong>,
             <strong class="txt-green">green</strong> for <strong>GOOD</strong>.
           </p>
@@ -188,11 +249,12 @@
           </div>
 
           <p class="instructions-tip">
-            Tip: Watch the <strong>! warning badge</strong> and bottom timing bar. A <strong>Perfect Block or Slip</strong> staggers your rival for a huge counter uppercut!
+            Watch the <strong>! warning badge</strong>, incoming arc, and bottom timing bar. A <strong>Perfect Block or Slip</strong> staggers your rival for a huge counter uppercut!
           </p>
 
           <button id="btn-close-instructions" class="cta-btn" type="button">
-            <span>GOT IT</span>
+            <span class="cta-shine" aria-hidden="true"></span>
+            <span class="cta-label">GOT IT</span>
           </button>
         </div>
       </section>
@@ -220,8 +282,9 @@
               <span class="stat-lbl">Max Combo</span>
             </div>
           </div>
-          <button id="btn-next-round" class="cta-btn cta-secondary-glow" type="button">
-            <span>NEXT ROUND</span>
+          <button id="btn-next-round" class="cta-btn" type="button">
+            <span class="cta-shine" aria-hidden="true"></span>
+            <span class="cta-label">NEXT ROUND</span>
           </button>
         </div>
       </section>
@@ -229,12 +292,15 @@
       <!-- PAUSE OVERLAY -->
       <section id="overlay-pause" class="overlay" aria-label="Game paused">
         <div class="modal-card pause-card">
-          <div class="modal-badge badge-pause">PAUSED</div>
-          <h2>Time Out</h2>
+          <div class="modal-badge badge-pause">TIME OUT</div>
+          <h2>Paused</h2>
           <div class="modal-actions">
-            <button id="btn-resume" class="cta-btn" type="button"><span>RESUME</span></button>
+            <button id="btn-resume" class="cta-btn" type="button">
+              <span class="cta-shine" aria-hidden="true"></span>
+              <span class="cta-label">RESUME FIGHT</span>
+            </button>
             <button id="btn-restart-pause" class="ghost-btn" type="button">Restart Bout</button>
-            <button id="btn-quit-title" class="ghost-btn" type="button">Title Screen</button>
+            <button id="btn-quit-title" class="ghost-btn" type="button">Main Menu</button>
           </div>
         </div>
       </section>
@@ -265,37 +331,70 @@
             </div>
           </div>
 
-          <div id="new-best-banner" class="new-best-banner" hidden>NEW BEST SCORE!</div>
+          <div id="new-best-banner" class="new-best-banner" hidden>★ NEW BEST SCORE! ★</div>
 
           <div class="modal-actions">
-            <button id="btn-rematch" class="cta-btn" type="button"><span>REMATCH</span></button>
-            <button id="btn-end-title" class="ghost-btn" type="button">Change Difficulty</button>
+            <button id="btn-rematch" class="cta-btn" type="button">
+              <span class="cta-shine" aria-hidden="true"></span>
+              <span class="cta-label">REMATCH</span>
+            </button>
+            <button id="btn-end-title" class="ghost-btn" type="button">Change Opponent</button>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- Bottom Touch / Quick Action Dock -->
+    <!-- ==================== ARCADE ACTION CABINET DOCK ==================== -->
     <footer class="action-dock" aria-label="Boxing action buttons">
       <button id="act-jab" class="action-btn act-jab" type="button" data-action="jab">
-        <span class="act-icon" aria-hidden="true">👊</span>
-        <span class="act-name">JAB</span>
-        <span class="act-key">A / J</span>
+        <span class="act-svg" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h11"></path>
+            <path d="M13 7l5 5-5 5"></path>
+            <rect x="2" y="8.5" width="5" height="7" rx="2" fill="currentColor" stroke="none"></rect>
+          </svg>
+        </span>
+        <span class="act-text">
+          <span class="act-name">JAB</span>
+          <span class="act-key">A / J / ←</span>
+        </span>
       </button>
+
       <button id="act-heavy" class="action-btn act-heavy" type="button" data-action="heavy">
-        <span class="act-icon" aria-hidden="true">💥</span>
-        <span class="act-name">HEAVY</span>
-        <span class="act-key">D / K • Space</span>
+        <span class="act-svg" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <path d="M12 2l2.6 5.8L21 8l-4.4 4.3L18 19l-6-3.4L6 19l1.4-6.7L3 8l6.4-.2L12 2z" />
+          </svg>
+        </span>
+        <span class="act-text">
+          <span class="act-name">HEAVY / CTR</span>
+          <span class="act-key">D / K • Space / E</span>
+        </span>
       </button>
+
       <button id="act-block" class="action-btn act-block" type="button" data-action="block">
-        <span class="act-icon" aria-hidden="true">🛡️</span>
-        <span class="act-name">BLOCK</span>
-        <span class="act-key">S / L / Shift</span>
+        <span class="act-svg" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l8 3.6v5.2c0 4.9-3.4 8.7-8 10.2-4.6-1.5-8-5.3-8-10.2V6.6L12 3z" fill="currentColor" fill-opacity="0.22"></path>
+          </svg>
+        </span>
+        <span class="act-text">
+          <span class="act-name">BLOCK</span>
+          <span class="act-key">S / L / Shift</span>
+        </span>
       </button>
+
       <button id="act-slip" class="action-btn act-slip" type="button" data-action="slip">
-        <span class="act-icon" aria-hidden="true">↩️</span>
-        <span class="act-name">SLIP</span>
-        <span class="act-key">W / I</span>
+        <span class="act-svg" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 15c0-4-3.5-7-8-7H5"></path>
+            <polyline points="9 4 5 8 9 12"></polyline>
+          </svg>
+        </span>
+        <span class="act-text">
+          <span class="act-name">SLIP</span>
+          <span class="act-key">W / I / ↑</span>
+        </span>
       </button>
     </footer>
   </div>
