@@ -485,182 +485,266 @@
 
     draw(ctx) {
       const dir = this.side;
+      const isPlayer = this.id === "player";
       const t = this.poseDuration > 0 ? 1 - clamp(this.poseTimer / this.poseDuration, 0, 1) : 1;
-      const punchCurve = Math.sin(t * Math.PI); // 0 -> 1 -> 0
+      // Snappy ease-out strike curve with crisp snapback
+      const punchCurve = t < 0.35 ? Math.sin((t / 0.35) * (Math.PI * 0.5)) : Math.cos(((t - 0.35) / 0.65) * (Math.PI * 0.5));
+      const smoothCurve = Math.sin(t * Math.PI);
 
-      // Base breathing / footwork bounce
-      let bobY = Math.sin(this.bobPhase * 2) * 5;
-      let swayX = Math.sin(this.bobPhase) * 9;
-      let lean = Math.sin(this.bobPhase) * 0.04;
+      // Base rhythmic boxer bounce & footwork weave
+      const bounceWave = Math.sin(this.bobPhase * 2);
+      const swayWave = Math.sin(this.bobPhase);
+      let bobY = Math.abs(bounceWave) * -7.5;
+      let swayX = swayWave * 10;
+      let lean = swayWave * 0.045;
       let offsetY = 0;
+      let crouch = 0;
+      let rearShoulderOffset = 0;
+      let leadShoulderOffset = 0;
+      let headDuck = 0;
+      let headTilt = 0;
 
-      // Default glove offsets (relative to shoulder area in local space where +x is forward)
-      let leadGlove = { x: 76, y: -154, r: 28, smear: 0 };
-      let rearGlove = { x: 34, y: -138, r: 27, smear: 0 };
+      // Idle guard pumps subtly on the beat
+      const guardPumpL = Math.sin(this.bobPhase * 2 + 0.5) * 6;
+      const guardPumpR = Math.sin(this.bobPhase * 2 - 0.7) * 5;
+
+      // Default glove targets in local coordinates (+x = forward toward opponent)
+      let leadGlove = { x: 80, y: -158 + guardPumpL, r: 29, smear: 0, angle: 0, powerColor: "#38bdf8" };
+      let rearGlove = { x: 40, y: -146 + guardPumpR, r: 28, smear: 0, angle: 0, powerColor: "#38bdf8" };
       let expression = "focus"; // focus | grit | hurt | dizzy | happy | ko
+      let headTailWhip = 0;
 
       if (this.pose === "jab") {
-        swayX += punchCurve * 34;
-        lean = 0.12 * punchCurve;
+        swayX += punchCurve * 42;
+        lean = 0.16 * punchCurve;
+        crouch = 4 * punchCurve;
+        leadShoulderOffset = 20 * punchCurve;
+        headTilt = 0.08 * punchCurve;
+        headTailWhip = punchCurve * 16;
         leadGlove = {
-          x: 76 + punchCurve * 170,
-          y: -168 - punchCurve * 8,
-          r: 30 + punchCurve * 5,
+          x: 82 + punchCurve * 188,
+          y: -172 - punchCurve * 6,
+          r: 31 + punchCurve * 6,
           smear: punchCurve,
+          angle: -0.04,
+          powerColor: isPlayer ? "#7dd3fc" : "#fda4af",
         };
-        rearGlove = { x: 18, y: -146, r: 26, smear: 0 };
+        rearGlove = { x: 24, y: -154, r: 27, smear: 0, angle: 0, powerColor: "#38bdf8" };
         expression = "grit";
       } else if (this.pose === "heavy") {
-        swayX += punchCurve * 54;
-        lean = 0.22 * punchCurve;
-        leadGlove = { x: 26, y: -132, r: 25, smear: 0 };
+        swayX += punchCurve * 64;
+        lean = 0.28 * punchCurve;
+        crouch = 10 * punchCurve;
+        rearShoulderOffset = 28 * punchCurve;
+        leadShoulderOffset = -16 * punchCurve;
+        headTilt = 0.12 * punchCurve;
+        headTailWhip = punchCurve * 26;
+        leadGlove = { x: 18, y: -140, r: 26, smear: 0, angle: 0, powerColor: "#facc15" };
         rearGlove = {
-          x: 34 + punchCurve * 218,
-          y: -156 - punchCurve * 6,
-          r: 34 + punchCurve * 9,
+          x: 42 + punchCurve * 228,
+          y: -158 - punchCurve * 10,
+          r: 35 + punchCurve * 10,
           smear: punchCurve,
+          angle: -0.06,
+          powerColor: isPlayer ? "#fde047" : "#fb7185",
         };
         expression = "grit";
       } else if (this.pose === "uppercut") {
-        swayX += punchCurve * 58;
-        offsetY -= punchCurve * 26;
-        lean = 0.1 * punchCurve;
-        leadGlove = { x: 20, y: -120, r: 24, smear: 0 };
+        const dip = t < 0.25 ? Math.sin((t / 0.25) * Math.PI) : 0;
+        swayX += smoothCurve * 66;
+        offsetY += dip * 22 - punchCurve * 34;
+        crouch = dip * 18;
+        lean = 0.14 * punchCurve - 0.16 * dip;
+        rearShoulderOffset = 20 * punchCurve;
+        headTilt = -0.1 * punchCurve;
+        headTailWhip = punchCurve * 28;
+        leadGlove = { x: 16, y: -124, r: 25, smear: 0, angle: 0, powerColor: "#fde047" };
         rearGlove = {
-          x: 68 + punchCurve * 145,
-          y: -90 - punchCurve * 145,
-          r: 36 + punchCurve * 10,
+          x: 72 + punchCurve * 150,
+          y: -78 - punchCurve * 168,
+          r: 37 + punchCurve * 11,
           smear: punchCurve,
+          angle: -0.85,
+          powerColor: "#fde047",
         };
         expression = "grit";
       } else if (this.pose === "block") {
-        swayX -= 16 * punchCurve;
-        lean = -0.1 * punchCurve;
-        leadGlove = { x: 58, y: -182, r: 30, smear: 0 };
-        rearGlove = { x: 46, y: -172, r: 30, smear: 0 };
+        const hold = clamp(Math.sin(t * Math.PI) * 1.35, 0, 1);
+        swayX -= 18 * hold;
+        offsetY += 12 * hold;
+        crouch = 16 * hold;
+        lean = -0.12 * hold;
+        headDuck = 12 * hold;
+        leadShoulderOffset = 10 * hold;
+        rearShoulderOffset = 8 * hold;
+        // High peek-a-boo crossed guard tight in front of face
+        leadGlove = { x: 60, y: -196 + headDuck * 0.4, r: 32, smear: 0, angle: -0.35, powerColor: "#38bdf8" };
+        rearGlove = { x: 46, y: -182 + headDuck * 0.4, r: 31, smear: 0, angle: -0.22, powerColor: "#38bdf8" };
+        expression = "focus";
       } else if (this.pose === "slip") {
-        swayX -= 78 * punchCurve;
-        offsetY += 36 * punchCurve;
-        lean = -0.34 * punchCurve;
-        leadGlove = { x: 52, y: -144, r: 27, smear: 0 };
-        rearGlove = { x: 18, y: -132, r: 26, smear: 0 };
+        swayX -= 88 * smoothCurve;
+        offsetY += 40 * smoothCurve;
+        crouch = 20 * smoothCurve;
+        lean = -0.38 * smoothCurve;
+        headDuck = 10 * smoothCurve;
+        headTailWhip = -smoothCurve * 22;
+        leadGlove = { x: 54, y: -148, r: 28, smear: 0, angle: 0, powerColor: "#a78bfa" };
+        rearGlove = { x: 18, y: -136, r: 27, smear: 0, angle: 0, powerColor: "#a78bfa" };
+        expression = "focus";
       } else if (this.pose === "windup") {
-        swayX -= 32;
-        lean = -0.22;
-        rearGlove = { x: -34, y: -168, r: 32, smear: 0 };
-        leadGlove = { x: 78, y: -178, r: 26, smear: 0 };
+        swayX -= 36;
+        lean = -0.24;
+        crouch = 8;
+        rearShoulderOffset = -18;
+        rearGlove = { x: -38, y: -170, r: 33, smear: 0, angle: 0.25, powerColor: "#fb7185" };
+        leadGlove = { x: 82, y: -180, r: 27, smear: 0, angle: 0, powerColor: "#fb7185" };
         expression = "grit";
       } else if (this.pose === "hurt") {
-        swayX -= 46 * punchCurve;
-        lean = -0.3 * punchCurve;
-        leadGlove = { x: 30, y: -115, r: 26, smear: 0 };
-        rearGlove = { x: -12, y: -125, r: 26, smear: 0 };
+        swayX -= 50 * smoothCurve;
+        lean = -0.32 * smoothCurve;
+        headTilt = -0.24 * smoothCurve;
+        leadGlove = { x: 30, y: -116, r: 26, smear: 0, angle: 0, powerColor: "#fb7185" };
+        rearGlove = { x: -12, y: -126, r: 26, smear: 0, angle: 0, powerColor: "#fb7185" };
         expression = "hurt";
       } else if (this.pose === "stagger") {
         const wob = Math.sin(this.bobPhase * 2.4);
         swayX = wob * 18;
-        lean = wob * 0.16;
-        leadGlove = { x: 48, y: -102, r: 26, smear: 0 };
-        rearGlove = { x: -4, y: -108, r: 26, smear: 0 };
+        lean = wob * 0.17;
+        headTilt = wob * 0.18;
+        leadGlove = { x: 48, y: -102, r: 27, smear: 0, angle: 0.2, powerColor: "#fde047" };
+        rearGlove = { x: -4, y: -108, r: 26, smear: 0, angle: -0.1, powerColor: "#fde047" };
         expression = "dizzy";
       } else if (this.pose === "victory") {
-        bobY = Math.abs(Math.sin(this.bobPhase * 1.8)) * -18;
-        leadGlove = { x: 58, y: -268 + Math.sin(this.bobPhase * 3) * 8, r: 29, smear: 0 };
-        rearGlove = { x: -42, y: -264 - Math.sin(this.bobPhase * 3) * 8, r: 29, smear: 0 };
+        bobY = Math.abs(Math.sin(this.bobPhase * 1.9)) * -20;
+        leadGlove = { x: 64, y: -276 + Math.sin(this.bobPhase * 3.2) * 8, r: 30, smear: 0, angle: -1.1, powerColor: "#fde047" };
+        rearGlove = { x: -42, y: -272 - Math.sin(this.bobPhase * 3.2) * 8, r: 30, smear: 0, angle: -1.8, powerColor: "#fde047" };
         expression = "happy";
       } else if (this.pose === "ko") {
         const k = this.koProgress;
         const ease = 1 - Math.pow(1 - k, 3);
-        swayX = -110 * ease;
-        offsetY = 36 * ease;
+        swayX = -114 * ease;
+        offsetY = 38 * ease;
         lean = -1.48 * ease;
         bobY = 0;
-        leadGlove = { x: 45, y: -120, r: 26, smear: 0 };
-        rearGlove = { x: -24, y: -135, r: 26, smear: 0 };
+        leadGlove = { x: 44, y: -120, r: 27, smear: 0, angle: 0, powerColor: "#fb7185" };
+        rearGlove = { x: -24, y: -135, r: 27, smear: 0, angle: 0, powerColor: "#fb7185" };
         expression = "ko";
       }
 
       const x = this.baseX + swayX * dir;
       const y = this.baseY + bobY + offsetY;
 
+      // Subtle glowing ring marker under the player boxer for instant visual clarity
+      if (isPlayer && this.pose !== "ko") {
+        const ringColor =
+          this.pose === "block"
+            ? "#38bdf8"
+            : this.pose === "uppercut" || this.pose === "heavy"
+              ? "#fde047"
+              : this.pose === "slip"
+                ? "#a78bfa"
+                : "#38bdf8";
+        ctx.save();
+        ctx.strokeStyle = ringColor;
+        ctx.globalAlpha = this.pose === "idle" ? 0.34 + 0.14 * Math.sin(this.bobPhase * 2) : 0.72;
+        ctx.lineWidth = this.pose === "idle" ? 3 : 4.5;
+        ctx.shadowColor = ringColor;
+        ctx.shadowBlur = this.pose === "idle" ? 10 : 20;
+        ctx.beginPath();
+        ctx.ellipse(x, this.baseY + 8, 92, 22, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Ground contact shadow
       ctx.save();
-      const shadowScale = this.pose === "ko" ? 1.55 : 1;
-      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      const shadowScale = this.pose === "ko" ? 1.55 : 1 + crouch * 0.008;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.46)";
       ctx.beginPath();
-      ctx.ellipse(x + (this.pose === "ko" ? -dir * 45 : 0), this.baseY + 8, 92 * shadowScale, 20, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + (this.pose === "ko" ? -dir * 45 : 0), this.baseY + 8, 94 * shadowScale, 20, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+
+      // Slip motion ghost afterimage trail for crisp dodge feedback
+      if (this.pose === "slip") {
+        ctx.save();
+        ctx.globalAlpha = 0.24 * smoothCurve;
+        ctx.translate(x + dir * 48 * smoothCurve, y - 14 * smoothCurve);
+        ctx.scale(dir, 1);
+        ctx.fillStyle = isPlayer ? "#7dd3fc" : "#fda4af";
+        ctx.beginPath();
+        ctx.ellipse(0, -168, 52, 92, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(dir, 1);
 
-      // Legs / Boots (planted lower body)
+      // Legs / Boots (planted lower body, slight knee flex on crouch/block)
       if (this.pose !== "ko") {
-        this.drawLegs(ctx, bobY);
+        this.drawLegs(ctx, bobY, crouch);
       }
 
-      // Upper body pivots around waist
-      ctx.translate(0, -108);
+      // Upper body pivots smoothly around hips
+      ctx.translate(0, -110);
       ctx.rotate(lean);
-      ctx.translate(0, 108);
+      ctx.translate(0, 110);
 
       if (this.pose === "ko") {
-        this.drawLegs(ctx, 0);
+        this.drawLegs(ctx, 0, 0);
       }
 
       // Rear arm (behind torso)
-      this.drawArm(ctx, -18, -172, rearGlove.x, rearGlove.y, true);
+      this.drawArm(ctx, -18 + rearShoulderOffset * 0.6, -176, rearGlove.x, rearGlove.y, true);
 
       // Shorts & waist belt
       this.drawShorts(ctx);
 
-      // Muscular torso
+      // Muscular torso with overhead rim light
       this.drawTorso(ctx);
 
-      // Head & face
-      this.drawHead(ctx, expression);
+      // Expressive head & dynamic headband
+      ctx.save();
+      ctx.translate(4, -220 + headDuck);
+      ctx.rotate(headTilt);
+      ctx.translate(-4, 220);
+      this.drawHead(ctx, expression, headTailWhip);
+      ctx.restore();
 
-      // Rear glove (drawn before torso when cocked back, otherwise forward)
+      // Rear glove layer ordering
       if (this.pose === "heavy" || this.pose === "uppercut" || this.pose === "victory") {
-        this.drawGlove(ctx, rearGlove.x, rearGlove.y, rearGlove.r, rearGlove.smear);
+        this.drawGlove(ctx, rearGlove.x, rearGlove.y, rearGlove.r, rearGlove.smear, false, rearGlove.angle, rearGlove.powerColor);
       } else {
-        this.drawGlove(ctx, rearGlove.x, rearGlove.y, rearGlove.r, 0, true);
+        this.drawGlove(ctx, rearGlove.x, rearGlove.y, rearGlove.r, 0, true, rearGlove.angle, rearGlove.powerColor);
       }
 
-      // Lead arm & glove (foreground)
-      this.drawArm(ctx, 18, -170, leadGlove.x, leadGlove.y, false);
-      this.drawGlove(ctx, leadGlove.x, leadGlove.y, leadGlove.r, leadGlove.smear);
+      // Lead shoulder cap + arm + glove (foreground)
+      this.drawShoulder(ctx, 18 + leadShoulderOffset * 0.55, -182);
+      this.drawArm(ctx, 18 + leadShoulderOffset * 0.55, -176, leadGlove.x, leadGlove.y, false);
+      this.drawGlove(ctx, leadGlove.x, leadGlove.y, leadGlove.r, leadGlove.smear, false, leadGlove.angle, leadGlove.powerColor);
 
-      // Block shield shimmer
-      if (this.pose === "block") {
-        ctx.save();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(64, -174, 48, -Math.PI * 0.42, Math.PI * 0.42);
-        ctx.stroke();
-        ctx.restore();
-      }
+      // Pose-specific visual accents (crisp attack streaks & blocking shield!)
+      this.drawPoseAccents(ctx, punchCurve, isPlayer);
 
       // Dizzy stars when staggered
       if (this.pose === "stagger") {
         for (let i = 0; i < 3; i++) {
-          const ang = this.bobPhase * 1.6 + (i * Math.PI * 2) / 3;
-          const sx = 8 + Math.cos(ang) * 44;
-          const sy = -270 + Math.sin(ang) * 11;
-          drawStar(ctx, sx, sy, 5, 11, 5, "#fde047");
+          const ang = this.bobPhase * 1.8 + (i * Math.PI * 2) / 3;
+          const sx = 8 + Math.cos(ang) * 46;
+          const sy = -274 + Math.sin(ang) * 11;
+          drawStar(ctx, sx, sy, 5, 11.5, 5, "#fde047");
         }
       }
 
       // Hit white flash silhouette overlay
       if (this.hitFlash > 0) {
         ctx.save();
-        ctx.globalAlpha = clamp(this.hitFlash / 0.16, 0, 1) * 0.52;
+        ctx.globalAlpha = clamp(this.hitFlash / 0.16, 0, 1) * 0.56;
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.ellipse(2, -168, 56, 72, 0, 0, Math.PI * 2);
+        ctx.ellipse(4, -174, 58, 76, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -668,138 +752,319 @@
       ctx.restore();
     }
 
-    drawLegs(ctx, bobY) {
+    drawPoseAccents(ctx, punchCurve, isPlayer) {
+      // High-visibility kinetic guard shield arc while blocking
+      if (this.pose === "block") {
+        ctx.save();
+        const shieldColor = isPlayer ? "#38bdf8" : "#fb7185";
+        ctx.strokeStyle = shieldColor;
+        ctx.lineWidth = 8;
+        ctx.shadowColor = shieldColor;
+        ctx.shadowBlur = 18;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.arc(64, -176, 54, -Math.PI * 0.44, Math.PI * 0.44);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(68, -176, 48, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      // Crisp anime/arcade speed streaks on active attacks
+      if (punchCurve > 0.25 && (this.pose === "jab" || this.pose === "heavy" || this.pose === "uppercut")) {
+        ctx.save();
+        ctx.globalAlpha = punchCurve * 0.78;
+        ctx.lineCap = "round";
+
+        if (this.pose === "jab") {
+          ctx.strokeStyle = isPlayer ? "#bae6fd" : "#fecdd3";
+          ctx.lineWidth = 3.5;
+          [
+            [92, -196, 178, -196],
+            [74, -148, 165, -148],
+          ].forEach(([x1, y1, x2, y2]) => {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+          });
+        } else if (this.pose === "heavy") {
+          ctx.strokeStyle = isPlayer ? "#fde047" : "#fb7185";
+          ctx.lineWidth = 5;
+          [
+            [52, -196, 188, -184],
+            [40, -162, 198, -164],
+            [52, -126, 176, -138],
+          ].forEach(([x1, y1, x2, y2]) => {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+          });
+        } else if (this.pose === "uppercut") {
+          ctx.strokeStyle = "#fde047";
+          ctx.lineWidth = 8;
+          ctx.shadowColor = "#facc15";
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(98, -148, 132, Math.PI * 0.38, -Math.PI * 0.36, true);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    drawShoulder(ctx, x, y) {
+      const { skin, skinDark } = this.colors;
+      const g = ctx.createRadialGradient(x - 4, y - 6, 3, x, y, 24);
+      g.addColorStop(0, skin);
+      g.addColorStop(1, skinDark);
+      ctx.save();
+      ctx.fillStyle = g;
+      ctx.strokeStyle = "rgba(8, 12, 20, 0.72)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, 21, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Subtle spotlight top highlight
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 18, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawLegs(ctx, bobY, crouch = 0) {
       const { skin, skinDark, shorts, boot, accent } = this.colors;
-      const crouch = clamp(-bobY * 0.35, -4, 4);
+      const flex = clamp(-bobY * 0.3 + crouch * 0.5, -4, 14);
+      const outline = "rgba(8, 12, 20, 0.78)";
 
       // Back leg
       ctx.fillStyle = skinDark;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.roundRect(-48, -94, 28, 72 + crouch, 12);
+      roundRectPath(ctx, -50, -96 + flex * 0.3, 30, 74, 12);
       ctx.fill();
-      // Back boot
+      ctx.stroke();
+
+      // Back high-top boxing boot
       ctx.fillStyle = boot;
       ctx.beginPath();
-      ctx.roundRect(-62, -28 + crouch, 52, 28, [10, 14, 6, 6]);
+      roundRectPath(ctx, -64, -30, 56, 30, 10);
       ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = accent;
-      ctx.fillRect(-54, -22 + crouch, 38, 5);
+      ctx.fillRect(-56, -23, 40, 5);
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.fillRect(-26, -29, 3, 14);
 
       // Front leg
       ctx.fillStyle = skin;
       ctx.beginPath();
-      ctx.roundRect(14, -92, 30, 70 + crouch, 12);
+      roundRectPath(ctx, 14, -94 + flex * 0.3, 32, 72, 12);
       ctx.fill();
-      // Front boot
+      ctx.stroke();
+
+      // Front high-top boxing boot
       ctx.fillStyle = boot;
       ctx.beginPath();
-      ctx.roundRect(8, -28 + crouch, 58, 28, [10, 16, 6, 6]);
+      roundRectPath(ctx, 6, -30, 62, 30, 11);
       ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = accent;
-      ctx.fillRect(14, -22 + crouch, 46, 5);
+      ctx.fillRect(14, -23, 48, 5);
+      // Boot laces highlight
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.fillRect(28, -28, 12, 2.5);
+      ctx.fillRect(30, -24, 12, 2.5);
 
       // Shorts legs
       ctx.fillStyle = shorts;
       ctx.beginPath();
-      ctx.roundRect(-50, -126, 42, 54, 10);
+      roundRectPath(ctx, -52, -128 + flex * 0.2, 44, 56, 10);
       ctx.fill();
+      ctx.stroke();
       ctx.beginPath();
-      ctx.roundRect(4, -126, 44, 54, 10);
+      roundRectPath(ctx, 2, -128 + flex * 0.2, 48, 56, 10);
       ctx.fill();
+      ctx.stroke();
     }
 
     drawShorts(ctx) {
       const { shorts, shortsTrim, accent } = this.colors;
+      const outline = "rgba(8, 12, 20, 0.8)";
+
       ctx.fillStyle = shorts;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.roundRect(-44, -134, 88, 46, 12);
+      roundRectPath(ctx, -46, -136, 92, 48, 12);
       ctx.fill();
+      ctx.stroke();
 
-      // Side stripe
+      // Pleat shading
+      ctx.fillStyle = "rgba(0, 0, 0, 0.16)";
+      ctx.fillRect(-16, -122, 6, 32);
+      ctx.fillRect(12, -122, 6, 32);
+
+      // Bold racing stripe on side
       ctx.fillStyle = accent;
-      ctx.fillRect(30, -128, 10, 38);
+      ctx.fillRect(30, -130, 11, 40);
 
-      // Waistband belt
+      // Championship waistband belt
       ctx.fillStyle = shortsTrim;
       ctx.beginPath();
-      ctx.roundRect(-45, -138, 90, 16, 6);
+      roundRectPath(ctx, -47, -140, 94, 17, 6);
       ctx.fill();
+      ctx.stroke();
 
-      ctx.strokeStyle = "rgba(0,0,0,0.3)";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-44, -137, 88, 14);
+      // Waistband badge plate
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      roundRectPath(ctx, -8, -137, 26, 11, 3);
+      ctx.fill();
     }
 
     drawTorso(ctx) {
       const { skin, skinDark } = this.colors;
-      const grad = ctx.createLinearGradient(-44, -210, 48, -135);
+      const grad = ctx.createLinearGradient(-46, -214, 50, -135);
       grad.addColorStop(0, skinDark);
-      grad.addColorStop(0.55, skin);
+      grad.addColorStop(0.52, skin);
       grad.addColorStop(1, skinDark);
 
       ctx.fillStyle = grad;
+      ctx.strokeStyle = "rgba(8, 12, 20, 0.8)";
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.moveTo(-40, -134);
-      ctx.quadraticCurveTo(-52, -172, -38, -206);
-      ctx.quadraticCurveTo(0, -218, 38, -204);
-      ctx.quadraticCurveTo(50, -168, 38, -134);
+      ctx.moveTo(-42, -136);
+      ctx.quadraticCurveTo(-56, -174, -40, -210);
+      ctx.quadraticCurveTo(2, -222, 42, -208);
+      ctx.quadraticCurveTo(54, -170, 40, -136);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
 
-      // Stylized chest / abs line
-      ctx.strokeStyle = "rgba(0,0,0,0.18)";
+      // Specular shoulder/chest rim light from overhead spotlights
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(-18, -176);
-      ctx.quadraticCurveTo(10, -166, 30, -176);
+      ctx.moveTo(-34, -206);
+      ctx.quadraticCurveTo(4, -218, 38, -204);
+      ctx.stroke();
+
+      // Sculpted pecs & ab line
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.24)";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-18, -178);
+      ctx.quadraticCurveTo(10, -166, 34, -178);
+      ctx.moveTo(8, -172);
+      ctx.lineTo(6, -142);
+      ctx.moveTo(-6, -156);
+      ctx.lineTo(18, -156);
       ctx.stroke();
     }
 
-    drawHead(ctx, expression) {
-      const { skin, hair, headband, accent } = this.colors;
+    drawHead(ctx, expression, tailWhip = 0) {
+      const { skin, skinDark, hair, headband, accent } = this.colors;
+      const outline = "rgba(8, 12, 20, 0.82)";
 
       // Neck
-      ctx.fillStyle = skin;
-      ctx.fillRect(-10, -220, 26, 22);
+      ctx.fillStyle = skinDark;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      roundRectPath(ctx, -10, -224, 28, 24, 6);
+      ctx.fill();
+      ctx.stroke();
 
-      // Headbase
+      // Head base with athletic jawline
+      const headGrad = ctx.createRadialGradient(14, -242, 6, 6, -234, 34);
+      headGrad.addColorStop(0, skin);
+      headGrad.addColorStop(1, skinDark);
+      ctx.fillStyle = headGrad;
+      ctx.beginPath();
+      ctx.ellipse(8, -236, 31, 33, 0.06, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle nose bridge bump
       ctx.fillStyle = skin;
       ctx.beginPath();
-      ctx.ellipse(8, -234, 30, 32, 0.05, 0, Math.PI * 2);
+      ctx.arc(37, -232, 5.2, -Math.PI * 0.5, Math.PI * 0.5);
       ctx.fill();
 
       // Ear
+      ctx.fillStyle = skinDark;
       ctx.beginPath();
-      ctx.arc(-18, -232, 8, 0, Math.PI * 2);
+      ctx.arc(-18, -234, 8.5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
 
-      // Hair / Top cap
+      // Hair silhouette (spiky heroic arcade style for player!)
       ctx.fillStyle = hair;
       ctx.beginPath();
-      ctx.arc(6, -242, 29, Math.PI * 0.95, Math.PI * 2.02);
-      ctx.quadraticCurveTo(22, -252, -20, -246);
+      if (this.id === "player") {
+        ctx.moveTo(-24, -246);
+        ctx.lineTo(-28, -262);
+        ctx.lineTo(-10, -258);
+        ctx.lineTo(-4, -276);
+        ctx.lineTo(12, -264);
+        ctx.lineTo(26, -274);
+        ctx.lineTo(28, -258);
+        ctx.lineTo(38, -252);
+        ctx.quadraticCurveTo(10, -256, -24, -246);
+      } else {
+        ctx.arc(6, -244, 30, Math.PI * 0.94, Math.PI * 2.02);
+        ctx.quadraticCurveTo(22, -254, -20, -248);
+      }
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
 
-      // Headband with flowing tail (player gets iconic headband!)
+      // Headband with dramatic double ribbon tails (player icon!)
       if (headband) {
         ctx.fillStyle = headband;
         ctx.beginPath();
-        ctx.roundRect(-22, -252, 60, 10, 4);
+        roundRectPath(ctx, -23, -254, 62, 11, 4);
         ctx.fill();
-        // Flowing ribbon tails
-        const wave = Math.sin(this.bobPhase * 2.8) * 7;
+        ctx.stroke();
+
+        // Top gloss on headband
+        ctx.fillStyle = "rgba(255,255,255,0.4)";
+        ctx.fillRect(-18, -252, 52, 2.5);
+
+        // Two flowing ribbon tails whipping with punches & movement
+        const wave = Math.sin(this.bobPhase * 3.1) * 7 + tailWhip;
+        ctx.fillStyle = headband;
         ctx.beginPath();
-        ctx.moveTo(-22, -248);
-        ctx.quadraticCurveTo(-42, -250 + wave, -56, -236 + wave);
-        ctx.lineTo(-50, -228 + wave);
-        ctx.quadraticCurveTo(-36, -240 + wave, -20, -242);
+        ctx.moveTo(-23, -249);
+        ctx.quadraticCurveTo(-48, -254 + wave * 0.6, -68, -236 + wave);
+        ctx.lineTo(-60, -227 + wave);
+        ctx.quadraticCurveTo(-40, -243 + wave * 0.5, -21, -243);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-22, -245);
+        ctx.quadraticCurveTo(-44, -236 + wave * 0.8, -56, -218 + wave * 1.15);
+        ctx.lineTo(-49, -212 + wave * 1.15);
+        ctx.quadraticCurveTo(-36, -228 + wave * 0.6, -20, -240);
         ctx.closePath();
         ctx.fill();
       } else {
         // Rival brow band stripe
         ctx.fillStyle = accent;
-        ctx.fillRect(-14, -252, 46, 5);
+        ctx.fillRect(-14, -254, 48, 6);
       }
 
       // Eyes & expression
@@ -809,122 +1074,155 @@
       ctx.lineCap = "round";
 
       if (expression === "ko" || expression === "dizzy") {
-        // X / swirl eyes
         ctx.beginPath();
-        ctx.moveTo(14, -238);
-        ctx.lineTo(24, -228);
-        ctx.moveTo(24, -238);
-        ctx.lineTo(14, -228);
+        ctx.moveTo(14, -240);
+        ctx.lineTo(24, -230);
+        ctx.moveTo(24, -240);
+        ctx.lineTo(14, -230);
         ctx.stroke();
       } else {
+        // Eye white + sharp pupil
+        ctx.fillStyle = "#f8fafc";
         ctx.beginPath();
-        ctx.ellipse(20, -233, 4.2, expression === "hurt" ? 2.5 : 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(20, -235, 6.2, expression === "hurt" ? 3 : 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.ellipse(22, -235, 3.2, expression === "hurt" ? 2 : 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(23.5, -236.5, 1.4, 0, Math.PI * 2);
         ctx.fill();
 
         // Fierce eyebrow
         ctx.beginPath();
         if (expression === "happy") {
-          ctx.moveTo(12, -244);
-          ctx.quadraticCurveTo(20, -249, 29, -243);
+          ctx.moveTo(11, -246);
+          ctx.quadraticCurveTo(20, -252, 30, -245);
         } else if (expression === "hurt") {
-          ctx.moveTo(12, -240);
-          ctx.lineTo(29, -245);
+          ctx.moveTo(11, -242);
+          ctx.lineTo(30, -247);
         } else {
-          ctx.moveTo(10, -242);
-          ctx.lineTo(30, -237);
+          ctx.moveTo(10, -244);
+          ctx.lineTo(31, -239);
         }
         ctx.stroke();
       }
 
-      // Mouth / mouthguard
+      // Mouth / glowing white mouthguard
       ctx.beginPath();
       if (expression === "grit") {
         ctx.fillStyle = "#ffffff";
-        ctx.roundRect(14, -220, 18, 7, 3);
+        ctx.beginPath();
+        roundRectPath(ctx, 13, -222, 19, 8, 3);
         ctx.fill();
         ctx.strokeStyle = "#111827";
         ctx.lineWidth = 2;
-        ctx.strokeRect(14, -220, 18, 7);
+        ctx.stroke();
       } else if (expression === "hurt" || expression === "ko") {
         ctx.fillStyle = "#1f2937";
-        ctx.ellipse(21, -218, 7, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(21, -219, 7, 8, 0, 0, Math.PI * 2);
         ctx.fill();
       } else if (expression === "happy") {
         ctx.strokeStyle = "#111827";
-        ctx.arc(19, -222, 8, 0.1, Math.PI * 0.85);
+        ctx.arc(19, -224, 8.5, 0.12, Math.PI * 0.85);
         ctx.stroke();
       } else {
-        ctx.moveTo(14, -218);
-        ctx.lineTo(29, -219);
+        ctx.moveTo(14, -219);
+        ctx.lineTo(30, -220);
         ctx.stroke();
       }
     }
 
     drawArm(ctx, sx, sy, gx, gy, isRear) {
-      const midX = (sx + gx) * 0.5 - (gx - sx < 50 ? 18 : 6);
-      const midY = (sy + gy) * 0.5 + 22;
+      const midX = (sx + gx) * 0.5 - (gx - sx < 50 ? 20 : 6);
+      const midY = (sy + gy) * 0.5 + 24;
 
       ctx.save();
-      // Dark outer outline first, then skin fill inside so there's no center line
-      ctx.strokeStyle = "rgba(0,0,0,0.34)";
-      ctx.lineWidth = 28;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+
+      // Crisp dark outer outline
+      ctx.strokeStyle = "rgba(8, 12, 20, 0.82)";
+      ctx.lineWidth = 30;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.quadraticCurveTo(midX, midY, gx, gy);
       ctx.stroke();
 
+      // Inner arm fill
       ctx.strokeStyle = isRear ? this.colors.skinDark : this.colors.skin;
       ctx.lineWidth = 24;
       ctx.stroke();
+
+      // Subtle upper highlight on lead arm
+      if (!isRear) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 6);
+        ctx.quadraticCurveTo(midX, midY - 6, gx, gy - 6);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
-    drawGlove(ctx, x, y, r, smear = 0, isRear = false) {
+    drawGlove(ctx, x, y, r, smear = 0, isRear = false, angle = 0, powerColor = "#7dd3fc") {
       const { glove, gloveDark, accent } = this.colors;
 
-      // Motion smear arc for fast punches
-      if (smear > 0.18) {
+      // Dynamic punch smear trail behind glove
+      if (smear > 0.16) {
         ctx.save();
-        const grad = ctx.createLinearGradient(x - 135 * smear, y, x, y);
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        const grad = ctx.createLinearGradient(-155 * smear, 0, 0, 0);
         grad.addColorStop(0, "rgba(255,255,255,0)");
-        grad.addColorStop(1, this.id === "player" ? "rgba(125,211,252,0.55)" : "rgba(251,113,133,0.55)");
+        grad.addColorStop(1, powerColor);
+        ctx.globalAlpha = 0.62 * smear;
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.ellipse(x - 56 * smear, y, 70 * smear, r * 0.72, 0, 0, Math.PI * 2);
+        ctx.ellipse(-62 * smear, 0, 78 * smear, r * 0.78, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
       ctx.save();
       ctx.translate(x, y);
+      ctx.rotate(angle);
 
-      // Cuff
+      // Wrist cuff & tape strap
       ctx.fillStyle = accent;
+      ctx.strokeStyle = "rgba(8, 12, 20, 0.85)";
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.roundRect(-r * 0.95, -r * 0.42, r * 0.65, r * 0.84, 6);
+      roundRectPath(ctx, -r * 1.0, -r * 0.46, r * 0.7, r * 0.92, 6);
       ctx.fill();
+      ctx.stroke();
 
-      // Main glove body
-      const g = ctx.createRadialGradient(-r * 0.25, -r * 0.35, 3, 0, 0, r * 1.1);
+      // Main 3D padded leather glove body
+      const g = ctx.createRadialGradient(-r * 0.2, -r * 0.36, 3, 0, 0, r * 1.15);
       g.addColorStop(0, isRear ? glove : "#ffffff");
-      g.addColorStop(0.24, glove);
+      g.addColorStop(0.26, glove);
       g.addColorStop(1, gloveDark);
 
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(4, 0, r * 1.04, r * 0.9, 0, 0, Math.PI * 2);
+      ctx.ellipse(5, 0, r * 1.06, r * 0.92, 0, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.strokeStyle = "rgba(0,0,0,0.38)";
-      ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // Gloss highlight
-      ctx.fillStyle = "rgba(255,255,255,0.42)";
+      // Padded thumb curve
+      ctx.fillStyle = glove;
       ctx.beginPath();
-      ctx.ellipse(-2, -r * 0.34, r * 0.45, r * 0.2, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(0, r * 0.56, r * 0.48, r * 0.32, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glossy top leather highlight
+      ctx.fillStyle = "rgba(255,255,255,0.48)";
+      ctx.beginPath();
+      ctx.ellipse(-1, -r * 0.36, r * 0.46, r * 0.2, -0.22, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
