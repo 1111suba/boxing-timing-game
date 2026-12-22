@@ -4153,6 +4153,7 @@
           jab: document.getElementById("act-jab"),
           heavy: document.getElementById("act-heavy"),
           block: document.getElementById("act-block"),
+          counter: document.getElementById("act-counter"),
           slip: document.getElementById("act-slip"),
         },
       };
@@ -4280,17 +4281,32 @@
         this.dom.body.classList.toggle("is-fullscreen", Boolean(document.fullscreenElement));
       });
 
-      // On-screen action buttons (pointerdown feels instantaneous!)
+      // Track held block inputs (keyboard + on-screen Block button) so holding raises a live guard
+      this.heldBlockKeys = new Set();
+      this.pointerBlockActive = false;
+
+      // On-screen action buttons (pointerdown feels instantaneous; Block supports tap-to-parry & hold-to-guard)
       Object.entries(this.dom.actionBtns).forEach(([action, btn]) => {
         btn.addEventListener("pointerdown", (e) => {
           e.preventDefault();
+          if (action === "block" && this.mode === "fight") {
+            this.pointerBlockActive = true;
+            this.syncGuardState();
+          }
           this.pulseButton(btn);
           this.handleAction(action);
         });
+        if (action === "block") {
+          const releaseBlock = () => {
+            if (!this.pointerBlockActive) return;
+            this.pointerBlockActive = false;
+            this.syncGuardState();
+          };
+          btn.addEventListener("pointerup", releaseBlock);
+          btn.addEventListener("pointercancel", releaseBlock);
+          btn.addEventListener("pointerleave", releaseBlock);
+        }
       });
-
-      // Track held block keys so holding S / L / ArrowDown / Shift raises a live guard
-      this.heldBlockKeys = new Set();
 
       // Keyboard controls
       document.addEventListener("keydown", (e) => {
@@ -4374,7 +4390,7 @@
           // During active fight, Space launches Counter Uppercut (if bound to Space)
           if (e.code === "Space" && this.mode === "fight" && (this.activeKeyMap?.[" "] === "counter" || this.settings.controlScheme === "classic")) {
             e.preventDefault();
-            this.pulseButton(this.dom.actionBtns.heavy);
+            this.pulseButton(this.dom.actionBtns.counter);
             this.handleAction("counter");
             return;
           }
@@ -4403,10 +4419,9 @@
           const action = keyMap[lookupKey];
           if (action === "block") {
             this.heldBlockKeys.add(lookupKey);
-            this.player.guardActive = true;
+            this.syncGuardState();
           }
-          const btnKey = action === "counter" ? "heavy" : action;
-          this.pulseButton(this.dom.actionBtns[btnKey]);
+          this.pulseButton(this.dom.actionBtns[action]);
           this.handleAction(action);
         }
       });
@@ -4415,13 +4430,14 @@
         const lookupKey = e.code === "Space" ? " " : e.key.toLowerCase();
         if (this.heldBlockKeys.has(lookupKey)) {
           this.heldBlockKeys.delete(lookupKey);
-          this.player.guardActive = this.heldBlockKeys.size > 0;
+          this.syncGuardState();
         }
       });
 
       window.addEventListener("blur", () => {
         this.heldBlockKeys.clear();
-        this.player.guardActive = false;
+        this.pointerBlockActive = false;
+        this.syncGuardState();
       });
 
       // Auto-pause active fight when switching browser tabs so player never loses unfairly
@@ -4432,7 +4448,19 @@
       });
     }
 
+    syncGuardState() {
+      const active = this.mode === "fight" && (this.pointerBlockActive || this.heldBlockKeys.size > 0);
+      this.player.guardActive = active;
+      const blockBtn = this.dom.actionBtns.block;
+      if (blockBtn) {
+        blockBtn.classList.toggle("is-holding", active);
+        const sub = blockBtn.querySelector(".act-sub");
+        if (sub) sub.textContent = active ? "GUARDING!" : "Tap / Hold";
+      }
+    }
+
     pulseButton(btn) {
+      if (!btn) return;
       btn.classList.add("pressed");
       setTimeout(() => btn.classList.remove("pressed"), 110);
     }
@@ -4522,15 +4550,17 @@
         ACTION_META.counter.keyHint = "SPACE/E";
       }
 
-      // Sync bottom action dock hints live
+      // Sync concise single-key badges on the bottom action dock
       const dockKey = (id, text) => {
         const el = document.querySelector(`#${id} .act-key`);
         if (el) el.textContent = text;
       };
-      dockKey("act-jab", ACTION_META.jab.keyHint);
-      dockKey("act-heavy", `${ACTION_META.heavy.keyHint} • ${ACTION_META.counter.keyHint}`);
-      dockKey("act-block", ACTION_META.block.keyHint);
-      dockKey("act-slip", ACTION_META.slip.keyHint);
+      const primaryKey = (hint) => (hint || "").split("/")[0];
+      dockKey("act-jab", primaryKey(ACTION_META.jab.keyHint));
+      dockKey("act-heavy", primaryKey(ACTION_META.heavy.keyHint));
+      dockKey("act-block", primaryKey(ACTION_META.block.keyHint));
+      dockKey("act-counter", primaryKey(ACTION_META.counter.keyHint));
+      dockKey("act-slip", primaryKey(ACTION_META.slip.keyHint));
     }
 
     syncSettingsUI() {
@@ -4571,7 +4601,8 @@
       this.settingsReturnMode = this.mode;
       if (this.mode === "fight" || this.mode === "intro") {
         this.heldBlockKeys?.clear();
-        this.player.guardActive = false;
+        this.pointerBlockActive = false;
+        this.syncGuardState();
         this.pauseReturnMode = this.mode;
         this.mode = "pause";
         this.updateHUD();
@@ -4613,7 +4644,8 @@
       this.instructionsReturnMode = this.mode;
       if (this.mode === "fight" || this.mode === "intro") {
         this.heldBlockKeys?.clear();
-        this.player.guardActive = false;
+        this.pointerBlockActive = false;
+        this.syncGuardState();
         this.pauseReturnMode = this.mode;
         this.mode = "pause";
         this.updateHUD();
@@ -4728,7 +4760,8 @@
       this.pauseReturnMode = this.mode;
       this.mode = "pause";
       this.heldBlockKeys?.clear();
-      this.player.guardActive = false;
+      this.pointerBlockActive = false;
+      this.syncGuardState();
       if (this.dom.pauseSnapshot) {
         const timerStr = formatMMSS(this.pauseReturnMode === "rest" ? this.restTimeLeft : this.roundTimeLeft);
         this.dom.pauseSnapshot.textContent = `${this.diff.label.toUpperCase()}  ·  Round ${this.round} / ${this.diff.rounds}  ·  ${timerStr}  ·  Score ${this.score}`;
@@ -4779,6 +4812,8 @@
       this.activeCue = null;
       this.pauseReturnMode = "fight";
       this.heldBlockKeys?.clear();
+      this.pointerBlockActive = false;
+      this.syncGuardState();
       this.vfx.reset();
       this.player.reset(100);
       this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY, this.diff.enemyAnimSpeed);
@@ -4849,9 +4884,8 @@
 
     updateCueHighlights() {
       const cueType = this.activeCue ? this.activeCue.type : null;
-      const mapped = cueType === "counter" ? "heavy" : cueType;
       Object.entries(this.dom.actionBtns).forEach(([act, btn]) => {
-        btn.classList.toggle("cue-active", this.mode === "fight" && act === mapped);
+        btn.classList.toggle("cue-active", this.mode === "fight" && act === cueType);
       });
     }
 

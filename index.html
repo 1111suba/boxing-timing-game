@@ -212,11 +212,11 @@
           </div>
 
           <div class="key-legend" aria-label="Controls">
-            <span><kbd>A</kbd>/<kbd>J</kbd> Jab</span>
-            <span><kbd>D</kbd>/<kbd>K</kbd> Heavy</span>
-            <span><kbd>S</kbd>/<kbd>L</kbd>/<kbd>Shift</kbd> Block</span>
-            <span><kbd>Space</kbd>/<kbd>E</kbd>/<kbd>U</kbd> Counter</span>
-            <span><kbd>W</kbd>/<kbd>I</kbd> Slip</span>
+            <span><kbd>A</kbd> Jab</span>
+            <span><kbd>D</kbd> Heavy</span>
+            <span class="key-legend-focus"><kbd>S</kbd> Block</span>
+            <span class="key-legend-focus key-legend-gold"><kbd>Space</kbd> Counter</span>
+            <span><kbd>W</kbd> Slip</span>
           </div>
         </div>
       </section>
@@ -442,9 +442,9 @@
 
     <!-- ==================== ARCADE ACTION CABINET DOCK ==================== -->
     <footer class="action-dock" aria-label="Boxing action buttons">
-      <button id="act-jab" class="action-btn act-jab" type="button" data-action="jab">
+      <button id="act-jab" class="action-btn act-jab" type="button" data-action="jab" aria-label="Jab">
         <span class="act-svg" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <path d="M5 12h11"></path>
             <path d="M13 7l5 5-5 5"></path>
             <rect x="2" y="8.5" width="5" height="7" rx="2" fill="currentColor" stroke="none"></rect>
@@ -452,35 +452,51 @@
         </span>
         <span class="act-text">
           <span class="act-name">JAB</span>
-          <span class="act-key">A / J / ←</span>
+          <span class="act-sub">Fast punch</span>
         </span>
+        <span class="act-key">A</span>
       </button>
 
-      <button id="act-heavy" class="action-btn act-heavy" type="button" data-action="heavy">
+      <button id="act-heavy" class="action-btn act-heavy" type="button" data-action="heavy" aria-label="Heavy punch">
         <span class="act-svg" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-            <path d="M12 2l2.6 5.8L21 8l-4.4 4.3L18 19l-6-3.4L6 19l1.4-6.7L3 8l6.4-.2L12 2z" />
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor" fill-opacity="0.28"></path>
           </svg>
         </span>
         <span class="act-text">
-          <span class="act-name">HEAVY / CTR</span>
-          <span class="act-key">D / K • Space / E</span>
+          <span class="act-name">HEAVY</span>
+          <span class="act-sub">Power shot</span>
         </span>
+        <span class="act-key">D</span>
       </button>
 
-      <button id="act-block" class="action-btn act-block" type="button" data-action="block">
+      <button id="act-block" class="action-btn act-block act-featured" type="button" data-action="block" aria-label="Block (tap to parry, hold to guard)">
         <span class="act-svg" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3l8 3.6v5.2c0 4.9-3.4 8.7-8 10.2-4.6-1.5-8-5.3-8-10.2V6.6L12 3z" fill="currentColor" fill-opacity="0.22"></path>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l8 3.6v5.2c0 4.9-3.4 8.7-8 10.2-4.6-1.5-8-5.3-8-10.2V6.6L12 3z" fill="currentColor" fill-opacity="0.28"></path>
           </svg>
         </span>
         <span class="act-text">
           <span class="act-name">BLOCK</span>
-          <span class="act-key">S / L / Shift</span>
+          <span class="act-sub">Tap / Hold</span>
         </span>
+        <span class="act-key">S</span>
       </button>
 
-      <button id="act-slip" class="action-btn act-slip" type="button" data-action="slip">
+      <button id="act-counter" class="action-btn act-counter act-featured" type="button" data-action="counter" aria-label="Counter uppercut">
+        <span class="act-svg" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+            <path d="M12 2l2.6 5.8L21 8l-4.4 4.3L18 19l-6-3.4L6 19l1.4-6.7L3 8l6.4-.2L12 2z" />
+          </svg>
+        </span>
+        <span class="act-text">
+          <span class="act-name">COUNTER</span>
+          <span class="act-sub">Uppercut!</span>
+        </span>
+        <span class="act-key">SPACE</span>
+      </button>
+
+      <button id="act-slip" class="action-btn act-slip" type="button" data-action="slip" aria-label="Slip dodge">
         <span class="act-svg" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M19 15c0-4-3.5-7-8-7H5"></path>
@@ -489,8 +505,9 @@
         </span>
         <span class="act-text">
           <span class="act-name">SLIP</span>
-          <span class="act-key">W / I / ↑</span>
+          <span class="act-sub">Dodge</span>
         </span>
+        <span class="act-key">W</span>
       </button>
     </footer>
   </div>

@@ -1399,8 +1399,8 @@ body.hide-touch-dock .game-shell {
   position: relative;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: 0.92fr 0.92fr 1.24fr 1.24fr 0.92fr;
+  gap: 10px;
   padding: 10px 16px 14px;
   background: linear-gradient(180deg, #090e1c 0%, #05070e 100%);
   border-top: 2px solid rgba(250, 204, 21, 0.3);
@@ -1413,10 +1413,10 @@ body.hide-touch-dock .game-shell {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  height: 58px;
-  padding: 0 14px;
+  justify-content: space-between;
+  gap: 10px;
+  height: 62px;
+  padding: 0 12px;
   border-radius: 13px;
   border: 2px solid color-mix(in srgb, var(--accent) 55%, rgba(255, 255, 255, 0.14));
   background:
@@ -1424,16 +1424,32 @@ body.hide-touch-dock .game-shell {
   color: #fff;
   font: inherit;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   box-shadow:
     0 5px 0 var(--accent-deep),
     0 8px 18px rgba(0, 0, 0, 0.45),
-    inset 0 2px 0 rgba(255, 255, 255, 0.25);
-  transition: transform 0.06s ease, box-shadow 0.06s ease, border-color 0.12s ease, background 0.12s ease;
+    inset 0 2px 0 rgba(255, 255, 255, 0.24);
+  transition: transform 0.05s ease, box-shadow 0.05s ease, border-color 0.12s ease, background 0.12s ease, filter 0.12s ease;
+}
+
+.act-featured {
+  border-width: 2.5px;
+  border-color: color-mix(in srgb, var(--accent) 78%, rgba(255, 255, 255, 0.22));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, #17223d) 0%, #0c1324 100%);
+  box-shadow:
+    0 5px 0 var(--accent-deep),
+    0 8px 22px color-mix(in srgb, var(--accent) 22%, rgba(0, 0, 0, 0.5)),
+    inset 0 2px 0 rgba(255, 255, 255, 0.34);
 }
 
 .act-jab { --accent: #38bdf8; --accent-deep: #075985; }
-.act-heavy { --accent: #facc15; --accent-deep: #92400e; }
+.act-heavy { --accent: #fb923c; --accent-deep: #9a3412; }
 .act-block { --accent: #f43f5e; --accent-deep: #881337; }
+.act-counter { --accent: #fde047; --accent-deep: #a16207; }
 .act-slip { --accent: #a78bfa; --accent-deep: #4c1d95; }
 
 .action-btn:hover {
@@ -1442,39 +1458,48 @@ body.hide-touch-dock .game-shell {
 }
 
 .action-btn:active,
-.action-btn.pressed {
+.action-btn.pressed,
+.action-btn.is-holding {
   transform: translateY(4px);
   box-shadow:
     0 1px 0 var(--accent-deep),
     0 3px 10px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 44%, #111827), #0f172a);
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 48%, #111827), #0f172a);
+}
+
+.action-btn.is-holding {
+  border-color: #fff;
+  box-shadow:
+    0 1px 0 var(--accent-deep),
+    0 0 20px color-mix(in srgb, var(--accent) 70%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .action-btn.cue-active {
   border-color: #fff;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 52%, #111827) 0%, color-mix(in srgb, var(--accent) 22%, #0a0f1f) 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 56%, #111827) 0%, color-mix(in srgb, var(--accent) 26%, #0a0f1f) 100%);
   box-shadow:
     0 5px 0 var(--accent-deep),
-    0 0 26px color-mix(in srgb, var(--accent) 75%, transparent),
-    inset 0 2px 0 rgba(255, 255, 255, 0.55);
-  animation: cuePulse 0.32s ease-in-out infinite alternate;
+    0 0 28px color-mix(in srgb, var(--accent) 82%, transparent),
+    inset 0 2px 0 rgba(255, 255, 255, 0.6);
+  animation: cuePulse 0.3s ease-in-out infinite alternate;
 }
 
 @keyframes cuePulse {
   from { transform: translateY(0); filter: brightness(1); }
-  to { transform: translateY(-2px); filter: brightness(1.22); }
+  to { transform: translateY(-2px); filter: brightness(1.24); }
 }
 
 .act-svg {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 9px;
   display: grid;
   place-items: center;
   color: var(--accent);
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
   flex-shrink: 0;
 }
 
@@ -1482,23 +1507,58 @@ body.hide-touch-dock .game-shell {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  line-height: 1.1;
+  line-height: 1.08;
+  min-width: 0;
+  flex: 1;
 }
 
 .act-name {
   font-family: var(--font-display);
   font-size: 1.02rem;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: #fff;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+}
+
+.act-featured .act-name {
+  font-size: 1.12rem;
+}
+
+.act-sub {
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: rgba(226, 232, 240, 0.78);
+  margin-top: 2px;
+  white-space: nowrap;
 }
 
 .act-key {
   font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 800;
-  color: var(--accent);
-  margin-top: 2px;
+  font-size: 0.68rem;
+  font-weight: 900;
+  color: #0b1120;
+  background: var(--accent);
+  padding: 4px 7px;
+  border-radius: 6px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.key-legend-focus {
+  color: #fff !important;
+}
+
+.key-legend-focus kbd {
+  border-color: rgba(244, 63, 94, 0.75);
+  color: #fda4af;
+}
+
+.key-legend-gold kbd {
+  border-color: rgba(250, 204, 21, 0.85);
+  color: #fde047;
 }
 
 /* ==================== RESPONSIVE ==================== */
@@ -1536,15 +1596,29 @@ body.hide-touch-dock .game-shell {
   }
 
   .action-dock {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas:
+      "block block block counter counter counter"
+      "jab jab heavy heavy slip slip";
     padding: 8px 10px 12px;
     gap: 8px;
   }
 
+  .act-block { grid-area: block; }
+  .act-counter { grid-area: counter; }
+  .act-jab { grid-area: jab; }
+  .act-heavy { grid-area: heavy; }
+  .act-slip { grid-area: slip; }
+
   .action-btn {
-    flex-direction: column;
-    gap: 3px;
-    height: 64px;
-    padding: 5px 4px;
+    height: 50px;
+    padding: 0 10px;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .act-featured {
+    height: 58px;
   }
 
   .act-svg {
@@ -1552,12 +1626,30 @@ body.hide-touch-dock .game-shell {
     height: 28px;
   }
 
+  .act-featured .act-svg {
+    width: 34px;
+    height: 34px;
+  }
+
   .act-text {
-    align-items: center;
+    align-items: flex-start;
+    flex: 0 1 auto;
   }
 
   .act-name {
-    font-size: 0.76rem;
+    font-size: 0.82rem;
+  }
+
+  .act-featured .act-name {
+    font-size: 0.98rem;
+  }
+
+  .act-sub {
+    font-size: 0.62rem;
+  }
+
+  .action-btn:not(.act-featured) .act-sub {
+    display: none;
   }
 
   .act-key {
