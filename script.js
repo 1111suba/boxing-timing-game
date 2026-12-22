@@ -2,11 +2,44 @@
   "use strict";
 
   // =========================================================================
-  // 1. GAME CONFIGURATION & CONSTANTS
+  // 1. GAME CONFIGURATION & RING GEOMETRY CONSTANTS
   // =========================================================================
   const VIRTUAL_W = 1280;
   const VIRTUAL_H = 720;
   const STORAGE_KEY = "ringside_game_v1";
+
+  // Single source of truth for ring geometry & future fighter movement bounds
+  const RING_BOUNDS = {
+    backLeft: 205,
+    backRight: 1075,
+    frontLeft: 28,
+    frontRight: 1252,
+    backY: 392,
+    frontY: 632,
+    floorY: 590,
+    minFighterX: 250,
+    maxFighterX: 1030,
+    centerX: VIRTUAL_W * 0.5,
+    ropeYs: [286, 336, 386],
+    ropeColors: ["#ef4444", "#f8fafc", "#3b82f6"],
+    frontRopeYs: [342, 422, 502],
+  };
+
+  // Safe rounded-rectangle helper for browsers without CanvasRenderingContext2D.roundRect
+  function roundRectPath(ctx, x, y, w, h, r) {
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(x, y, w, h, r);
+      return;
+    }
+    const radius = Array.isArray(r) ? r[0] : r;
+    const clamped = Math.min(radius, w * 0.5, h * 0.5);
+    ctx.moveTo(x + clamped, y);
+    ctx.arcTo(x + w, y, x + w, y + h, clamped);
+    ctx.arcTo(x + w, y + h, x, y + h, clamped);
+    ctx.arcTo(x, y + h, x, y, clamped);
+    ctx.arcTo(x, y, x + w, y, clamped);
+    ctx.closePath();
+  }
 
   const DIFFICULTIES = {
     rookie: {
@@ -348,6 +381,13 @@
       this.side = options.side; // 1 = faces right (player), -1 = faces left (enemy)
       this.baseX = options.x;
       this.baseY = options.y;
+      // Extension hooks for future phases (movement, blocking, counterattacks)
+      this.vx = 0;
+      this.moveSpeed = options.moveSpeed || 280;
+      this.minX = options.minX ?? RING_BOUNDS.minFighterX;
+      this.maxX = options.maxX ?? RING_BOUNDS.maxFighterX;
+      this.guardActive = false;
+      this.counterReady = false;
       this.colors = options.colors;
       this.maxHp = options.maxHp || 100;
       this.hp = this.maxHp;
@@ -368,10 +408,33 @@
       this.hp = maxHp;
       this.stamina = 100;
       this.stagger = 0;
+      this.vx = 0;
+      this.guardActive = false;
+      this.counterReady = false;
       this.pose = "idle";
       this.poseTimer = 0;
       this.hitFlash = 0;
       this.koProgress = 0;
+    }
+
+    /**
+     * Future-phase hook: horizontal footwork movement clamped inside the ring.
+     * @param {number} direction - -1 (left), 0 (idle), or +1 (right)
+     * @param {number} dt - delta time in seconds
+     */
+    move(direction, dt) {
+      this.vx = direction * this.moveSpeed;
+      this.baseX = clamp(this.baseX + this.vx * dt, this.minX, this.maxX);
+    }
+
+    /** Future-phase hook: query whether fighter is currently in a defensive block. */
+    isBlocking() {
+      return this.guardActive || this.pose === "block";
+    }
+
+    /** Future-phase hook: query whether fighter can launch a counterattack. */
+    canCounter() {
+      return this.counterReady || this.pose === "stagger";
     }
 
     setPose(pose, duration = 0.28) {
@@ -1071,40 +1134,107 @@
   }
 
   // =========================================================================
-  // 6. ARENA & TIMING CUE RENDERER
+  // 6. CANVAS VIEWPORT & 2D BOXING RING RENDERER
   // =========================================================================
   class RingRenderer {
     constructor(canvas) {
       this.canvas = canvas;
-      this.ctx = canvas.getContext("2d");
+      // Set up the 2D drawing context cleanly (opaque backing store for performance)
+      this.ctx = canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
+      this.dpr = 1;
+      this.viewport = { width: VIRTUAL_W, height: VIRTUAL_H, scale: 1, offsetX: 0, offsetY: 0 };
       this.time = 0;
       this.crowdExcitement = 0;
-      this.crowdSeeds = Array.from({ length: 44 }, (_, i) => ({
-        x: (i / 43) * VIRTUAL_W + rand(-14, 14),
+      this.crowdSeeds = Array.from({ length: 56 }, (_, i) => ({
+        x: -140 + (i / 55) * (VIRTUAL_W + 280) + rand(-12, 12),
         row: i % 3,
-        scale: rand(0.84, 1.15),
+        scale: rand(0.84, 1.18),
         phase: rand(0, Math.PI * 2),
-        hue: i % 2 === 0 ? "#182133" : "#111827",
+        hue: i % 3 === 0 ? "#182236" : i % 3 === 1 ? "#12192a" : "#0e1524",
+      }));
+      this.dustMotes = Array.from({ length: 28 }, () => ({
+        x: rand(120, VIRTUAL_W - 120),
+        y: rand(70, 560),
+        r: rand(1.1, 2.7),
+        vy: rand(-14, -4),
+        drift: rand(0.4, 1.4),
+        phase: rand(0, Math.PI * 2),
+        alpha: rand(0.12, 0.38),
       }));
       this.flashBulbs = [];
+      this.matPattern = this.createMatPattern();
     }
 
-    resize() {
-      const rect = this.canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(1, Math.round(rect.width * dpr));
-      const h = Math.max(1, Math.round(rect.height * dpr));
-      if (this.canvas.width !== w || this.canvas.height !== h) {
-        this.canvas.width = w;
-        this.canvas.height = h;
+    /** Generate a subtle woven canvas texture once offscreen for crisp mat depth. */
+    createMatPattern() {
+      const tile = document.createElement("canvas");
+      tile.width = 48;
+      tile.height = 48;
+      const tctx = tile.getContext("2d");
+      if (!tctx) return null;
+
+      tctx.fillStyle = "rgba(255,255,255,0.018)";
+      for (let i = 0; i < 48; i += 6) {
+        tctx.fillRect(0, i, 48, 1);
+        tctx.fillRect(i, 0, 1, 48);
       }
+      tctx.strokeStyle = "rgba(0,0,0,0.045)";
+      tctx.lineWidth = 1;
+      tctx.beginPath();
+      tctx.moveTo(0, 48);
+      tctx.lineTo(48, 0);
+      tctx.moveTo(-24, 24);
+      tctx.lineTo(24, -24);
+      tctx.moveTo(24, 72);
+      tctx.lineTo(72, 24);
+      tctx.stroke();
+
+      return this.ctx.createPattern(tile, "repeat");
+    }
+
+    /** Fit the canvas backing buffer precisely to its container & device pixel ratio. */
+    resize() {
+      const parent = this.canvas.parentElement;
+      const rect = parent ? parent.getBoundingClientRect() : this.canvas.getBoundingClientRect();
+      const cssW = Math.max(1, Math.floor(rect.width));
+      const cssH = Math.max(1, Math.floor(rect.height));
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const backingW = Math.max(1, Math.round(cssW * this.dpr));
+      const backingH = Math.max(1, Math.round(cssH * this.dpr));
+      if (this.canvas.width !== backingW || this.canvas.height !== backingH) {
+        this.canvas.width = backingW;
+        this.canvas.height = backingH;
+      }
+
+      const scale = Math.min(backingW / VIRTUAL_W, backingH / VIRTUAL_H);
+      this.viewport = {
+        width: backingW,
+        height: backingH,
+        cssW,
+        cssH,
+        scale,
+        offsetX: (backingW - VIRTUAL_W * scale) * 0.5,
+        offsetY: (backingH - VIRTUAL_H * scale) * 0.5,
+      };
+    }
+
+    /** Convert a pointer coordinate inside the canvas element into virtual 1280x720 coordinates. */
+    screenToWorld(clientX, clientY) {
+      const rect = this.canvas.getBoundingClientRect();
+      const px = (clientX - rect.left) * this.dpr;
+      const py = (clientY - rect.top) * this.dpr;
+      return {
+        x: (px - this.viewport.offsetX) / this.viewport.scale,
+        y: (py - this.viewport.offsetY) / this.viewport.scale,
+      };
     }
 
     exciteCrowd(amount = 1) {
       this.crowdExcitement = Math.min(1.5, this.crowdExcitement + amount);
       for (let i = 0; i < 4; i++) {
         this.flashBulbs.push({
-          x: rand(60, VIRTUAL_W - 60),
+          x: rand(20, VIRTUAL_W - 20),
           y: rand(120, 320),
           life: rand(0.08, 0.16),
           maxLife: 0.16,
@@ -1115,26 +1245,37 @@
     render(dt, game) {
       this.time += dt;
       this.crowdExcitement = Math.max(0, this.crowdExcitement - dt * 1.1);
+
       for (let i = this.flashBulbs.length - 1; i >= 0; i--) {
         this.flashBulbs[i].life -= dt;
         if (this.flashBulbs[i].life <= 0) this.flashBulbs.splice(i, 1);
       }
+      for (let i = 0; i < this.dustMotes.length; i++) {
+        const m = this.dustMotes[i];
+        m.y += m.vy * dt;
+        m.x += Math.sin(this.time * m.drift + m.phase) * 8 * dt;
+        if (m.y < 55) {
+          m.y = 560;
+          m.x = rand(120, VIRTUAL_W - 120);
+        }
+      }
 
       const ctx = this.ctx;
-      const cw = this.canvas.width;
-      const ch = this.canvas.height;
+      const { width: cw, height: ch, scale, offsetX, offsetY } = this.viewport;
+
       ctx.save();
 
-      // Solid arena edge-to-edge backdrop
-      ctx.fillStyle = "#06080f";
+      // 1) Full-bleed arena background (zero awkward black letterbox bars on ultrawide/mobile!)
+      const fullBg = ctx.createLinearGradient(0, 0, 0, ch);
+      fullBg.addColorStop(0, "#05070e");
+      fullBg.addColorStop(0.55, "#0d1324");
+      fullBg.addColorStop(0.84, "#0f172a");
+      fullBg.addColorStop(1, "#070a12");
+      ctx.fillStyle = fullBg;
       ctx.fillRect(0, 0, cw, ch);
 
-      // Fit 1280x720 virtual coordinate system cleanly centered
-      const scale = Math.min(cw / VIRTUAL_W, ch / VIRTUAL_H);
-      const ox = (cw - VIRTUAL_W * scale) * 0.5;
-      const oy = (ch - VIRTUAL_H * scale) * 0.5;
-
-      ctx.translate(ox, oy);
+      // 2) Enter virtual 1280x720 coordinate space, centered inside the game area
+      ctx.translate(offsetX, offsetY);
       ctx.scale(scale, scale);
 
       // Camera shake & subtle zoom punch
@@ -1144,21 +1285,25 @@
       ctx.scale(game.vfx.zoom, game.vfx.zoom);
       ctx.translate(-VIRTUAL_W * 0.5, -VIRTUAL_H * 0.5);
 
+      // 3) Layered 2D Boxing Scene (Back → Mid → Foreground)
       this.drawArenaBackdrop(ctx);
       this.drawCrowd(ctx);
       this.drawSpotlights(ctx);
       this.drawRing(ctx, game.vfx.ropeBounce);
 
-      // Fighters
+      // Fighters (draw opponent first so player's foreground punches pop)
       game.enemy.draw(ctx);
       game.player.draw(ctx);
 
-      // Active timing ring cue (drawn crisp above fighters!)
+      // Subtle floating dust motes catching the ring lights
+      this.drawDustMotes(ctx);
+
+      // Active timing ring cue (drawn crisp above fighters)
       if (game.activeCue && game.mode === "fight") {
         this.drawTimingCue(ctx, game.activeCue, game.diff);
       }
 
-      // World VFX
+      // World VFX & impact screen flash
       game.vfx.drawWorld(ctx);
       game.vfx.drawScreenFlash(ctx);
 
@@ -1166,37 +1311,91 @@
     }
 
     drawArenaBackdrop(ctx) {
-      const grad = ctx.createLinearGradient(0, 0, 0, 500);
+      // Extend dynamically beyond 0..VIRTUAL_W / 0..VIRTUAL_H for seamless fit on any aspect ratio
+      const bleedX = Math.max(400, this.viewport.offsetX / this.viewport.scale + 80);
+      const bleedY = Math.max(120, this.viewport.offsetY / this.viewport.scale + 80);
+      const grad = ctx.createLinearGradient(0, -bleedY, 0, 500);
       grad.addColorStop(0, "#05070e");
-      grad.addColorStop(0.55, "#0d1324");
-      grad.addColorStop(1, "#182238");
+      grad.addColorStop(0.5, "#0d1426");
+      grad.addColorStop(1, "#18243b");
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+      ctx.fillRect(-bleedX, -bleedY, VIRTUAL_W + bleedX * 2, VIRTUAL_H + bleedY * 2);
 
-      // Subtle arena truss line at top
-      ctx.fillStyle = "#111827";
-      ctx.fillRect(140, 26, VIRTUAL_W - 280, 14);
-      [250, 480, 800, 1030].forEach((lx) => {
-        ctx.fillStyle = "#1f2937";
-        ctx.fillRect(lx - 22, 34, 44, 18);
-        ctx.fillStyle = "rgba(255, 248, 214, 0.92)";
+      // Distant hanging championship banners in the rafters
+      const bannerPositions = [180, 420, 860, 1100];
+      bannerPositions.forEach((bx, idx) => {
+        ctx.save();
+        ctx.fillStyle = idx % 2 === 0 ? "rgba(2, 132, 199, 0.14)" : "rgba(190, 18, 60, 0.14)";
+        ctx.fillRect(bx - 24, 0, 48, 128);
+        ctx.fillStyle = "rgba(250, 204, 21, 0.18)";
+        ctx.fillRect(bx - 24, 120, 48, 6);
+        ctx.restore();
+      });
+
+      // Overhead steel lighting rig & glowing spot cans
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(110, 20, VIRTUAL_W - 220, 18);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 130; x < VIRTUAL_W - 130; x += 34) {
+        ctx.moveTo(x, 22);
+        ctx.lineTo(x + 17, 36);
+        ctx.lineTo(x + 34, 22);
+      }
+      ctx.stroke();
+
+      // Overhead truss suspension cables
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+      ctx.lineWidth = 2;
+      [220, 640, 1060].forEach((cx) => {
         ctx.beginPath();
-        ctx.ellipse(lx, 52, 16, 5, 0, 0, Math.PI * 2);
+        ctx.moveTo(cx, 0);
+        ctx.lineTo(cx, 22);
+        ctx.stroke();
+      });
+
+      [250, 480, 640, 800, 1030].forEach((lx) => {
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(lx - 22, 32, 44, 18);
+        ctx.fillStyle = "rgba(255, 248, 214, 0.94)";
+        ctx.beginPath();
+        ctx.ellipse(lx, 51, 17, 5.5, 0, 0, Math.PI * 2);
         ctx.fill();
       });
+
+      // Subtle arena stadium seating tier horizon
+      ctx.fillStyle = "rgba(6, 10, 20, 0.72)";
+      ctx.fillRect(-bleedX, 206, VIRTUAL_W + bleedX * 2, 22);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+      ctx.fillRect(-bleedX, 226, VIRTUAL_W + bleedX * 2, 2);
     }
 
     drawCrowd(ctx) {
       this.crowdSeeds.forEach((person) => {
-        const bounceAmp = 2.5 + this.crowdExcitement * 10;
-        const bounce = Math.abs(Math.sin(this.time * (2.6 + this.crowdExcitement * 4) + person.phase)) * bounceAmp;
-        const yBase = 248 + person.row * 44 - bounce;
-        ctx.fillStyle = person.row === 2 ? "#0d1322" : person.hue;
+        const bounceAmp = 2.5 + this.crowdExcitement * 11;
+        const wave = Math.sin(this.time * (2.6 + this.crowdExcitement * 4) + person.phase);
+        const bounce = Math.abs(wave) * bounceAmp;
+        const yBase = 240 + person.row * 44 - bounce;
+        ctx.fillStyle = person.row === 2 ? "#0b1120" : person.hue;
 
         // Shoulders
         ctx.beginPath();
         ctx.ellipse(person.x, yBase + 46, 30 * person.scale, 38 * person.scale, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        // Excited raised hands when crowd pops
+        if (this.crowdExcitement > 0.35 && wave > 0.3) {
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = 8 * person.scale;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(person.x - 16 * person.scale, yBase + 22);
+          ctx.lineTo(person.x - 24 * person.scale, yBase - 12 - bounce * 0.4);
+          ctx.moveTo(person.x + 16 * person.scale, yBase + 22);
+          ctx.lineTo(person.x + 24 * person.scale, yBase - 12 - bounce * 0.4);
+          ctx.stroke();
+        }
 
         // Head
         ctx.beginPath();
@@ -1207,73 +1406,61 @@
       // Camera flash bulbs
       this.flashBulbs.forEach((fb) => {
         const a = fb.life / fb.maxLife;
-        const g = ctx.createRadialGradient(fb.x, fb.y, 1, fb.x, fb.y, 34);
+        const g = ctx.createRadialGradient(fb.x, fb.y, 1, fb.x, fb.y, 38);
         g.addColorStop(0, `rgba(255,255,255,${a})`);
         g.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(fb.x, fb.y, 34, 0, Math.PI * 2);
+        ctx.arc(fb.x, fb.y, 38, 0, Math.PI * 2);
         ctx.fill();
       });
     }
 
     drawSpotlights(ctx) {
-      const sway = Math.sin(this.time * 0.55) * 34;
+      const sway = Math.sin(this.time * 0.52) * 32;
       const beams = [
-        { x: 250, tx: 460 + sway, color: "rgba(56, 189, 248, 0.14)" },
-        { x: 640, tx: 640 - sway * 0.5, color: "rgba(255, 246, 200, 0.11)" },
-        { x: 1030, tx: 820 - sway, color: "rgba(244, 63, 94, 0.13)" },
+        { x: 250, tx: 465 + sway, color: "rgba(56, 189, 248, 0.14)" },
+        { x: 640, tx: 640 - sway * 0.45, color: "rgba(255, 246, 200, 0.12)" },
+        { x: 1030, tx: 815 - sway, color: "rgba(244, 63, 94, 0.14)" },
       ];
       beams.forEach((b) => {
-        const g = ctx.createLinearGradient(b.x, 48, b.tx, 580);
+        const g = ctx.createLinearGradient(b.x, 48, b.tx, 590);
         g.addColorStop(0, b.color);
         g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.moveTo(b.x - 18, 52);
         ctx.lineTo(b.x + 18, 52);
-        ctx.lineTo(b.tx + 210, 610);
-        ctx.lineTo(b.tx - 210, 610);
+        ctx.lineTo(b.tx + 215, 610);
+        ctx.lineTo(b.tx - 215, 610);
         ctx.closePath();
         ctx.fill();
       });
     }
 
-    drawRing(ctx, ropeBounce) {
-      const backY = 392;
-      const frontY = 638;
-      const backLeft = 175;
-      const backRight = 1105;
-      const frontLeft = 20;
-      const frontRight = 1260;
-
-      // Back ropes
-      const ropeYs = [292, 344, 396];
-      const ropeColors = ["#ef4444", "#f8fafc", "#3b82f6"];
-      ropeYs.forEach((ry, i) => {
-        const sag = Math.sin(this.time * 24) * ropeBounce * (i === 1 ? 0.8 : 1);
-        ctx.strokeStyle = ropeColors[i];
-        ctx.lineWidth = 7;
+    drawDustMotes(ctx) {
+      ctx.save();
+      this.dustMotes.forEach((m) => {
+        ctx.globalAlpha = m.alpha;
+        ctx.fillStyle = "#fef9c3";
         ctx.beginPath();
-        ctx.moveTo(backLeft, ry);
-        ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 10 + sag, backRight, ry);
-        ctx.stroke();
-
-        // Rope highlight
-        ctx.strokeStyle = "rgba(255,255,255,0.28)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
       });
+      ctx.restore();
+    }
 
-      // Corner posts (Blue left, Red right)
-      this.drawCornerPost(ctx, backLeft, 240, 170, "#0284c7", "#38bdf8");
-      this.drawCornerPost(ctx, backRight, 240, 170, "#be123c", "#f43f5e");
+    drawRing(ctx, ropeBounce) {
+      const { backLeft, backRight, frontLeft, frontRight, backY, frontY, ropeYs, ropeColors, frontRopeYs } =
+        RING_BOUNDS;
+      const bleedX = Math.max(400, this.viewport.offsetX / this.viewport.scale + 80);
+      const bleedY = Math.max(180, this.viewport.offsetY / this.viewport.scale + 80);
 
-      // Ring canvas mat (perspective trapezoid)
+      // 1) Ring canvas mat (perspective trapezoid)
       const matGrad = ctx.createLinearGradient(0, backY, 0, frontY);
-      matGrad.addColorStop(0, "#1e293b");
-      matGrad.addColorStop(0.45, "#2b3b54");
-      matGrad.addColorStop(1, "#172133");
+      matGrad.addColorStop(0, "#1c283d");
+      matGrad.addColorStop(0.45, "#2b3d59");
+      matGrad.addColorStop(1, "#182336");
 
       ctx.fillStyle = matGrad;
       ctx.beginPath();
@@ -1284,60 +1471,208 @@
       ctx.closePath();
       ctx.fill();
 
-      // Subtle glossy center spotlight glow on canvas
-      const spot = ctx.createRadialGradient(640, 495, 20, 640, 495, 420);
-      spot.addColorStop(0, "rgba(255, 255, 255, 0.14)");
-      spot.addColorStop(0.6, "rgba(56, 189, 248, 0.05)");
-      spot.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = spot;
+      // Clip to mat for texture, corner stripes, logo, and glossy pool
+      ctx.save();
+      ctx.clip();
+
+      if (this.matPattern) {
+        ctx.fillStyle = this.matPattern;
+        ctx.fillRect(0, backY, VIRTUAL_W, frontY - backY);
+      }
+
+      // Blue & Red corner canvas floor wedges
+      ctx.fillStyle = "rgba(2, 132, 199, 0.28)";
+      ctx.beginPath();
+      ctx.moveTo(backLeft, backY);
+      ctx.lineTo(backLeft + 150, backY);
+      ctx.lineTo(frontLeft + 80, frontY);
+      ctx.lineTo(frontLeft, frontY);
+      ctx.closePath();
       ctx.fill();
 
-      // Ring center emblem
-      ctx.save();
-      ctx.strokeStyle = "rgba(250, 204, 21, 0.22)";
+      ctx.fillStyle = "rgba(190, 18, 60, 0.28)";
+      ctx.beginPath();
+      ctx.moveTo(backRight, backY);
+      ctx.lineTo(backRight - 150, backY);
+      ctx.lineTo(frontRight - 80, frontY);
+      ctx.lineTo(frontRight, frontY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle glossy overhead spotlight pool on canvas
+      const spot = ctx.createRadialGradient(640, 495, 24, 640, 495, 430);
+      spot.addColorStop(0, "rgba(255, 255, 255, 0.16)");
+      spot.addColorStop(0.58, "rgba(56, 189, 248, 0.06)");
+      spot.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = spot;
+      ctx.fillRect(0, backY, VIRTUAL_W, frontY - backY);
+
+      // Center championship emblem medallion
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.28)";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.ellipse(640, 520, 155, 44, 0, 0, Math.PI * 2);
+      ctx.ellipse(640, 520, 168, 46, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
 
-      // Mat border trim
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(backLeft + 14, backY + 8);
-      ctx.lineTo(backRight - 14, backY + 8);
-      ctx.lineTo(frontRight - 30, frontY - 8);
-      ctx.lineTo(frontLeft + 30, frontY - 8);
+      ctx.ellipse(640, 520, 134, 34, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(250, 204, 21, 0.18)";
+      ctx.font = "900 28px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("RINGSIDE", 640, 522);
+
+      // Inner mat trim border line
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(backLeft + 24, backY + 12);
+      ctx.lineTo(backRight - 24, backY + 12);
+      ctx.lineTo(frontRight - 58, frontY - 12);
+      ctx.lineTo(frontLeft + 58, frontY - 12);
       ctx.closePath();
       ctx.stroke();
-      ctx.globalAlpha = 1;
 
-      // Front ring apron skirt
+      ctx.restore();
+
+      // 2) Back ropes + vertical rope spacers + vibration physics
+      const ropeSpacerXs = [405, 640, 875];
+      ropeYs.forEach((ry, i) => {
+        const sag = Math.sin(this.time * 24) * ropeBounce * (i === 1 ? 0.85 : 1);
+        const startX = backLeft + 10;
+        const endX = backRight - 10;
+
+        // Soft drop shadow behind rope
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(startX, ry + 3);
+        ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 13 + sag, endX, ry + 3);
+        ctx.stroke();
+
+        // Main colored rope
+        ctx.strokeStyle = ropeColors[i];
+        ctx.lineWidth = 7.5;
+        ctx.beginPath();
+        ctx.moveTo(startX, ry);
+        ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 10 + sag, endX, ry);
+        ctx.stroke();
+
+        // Top specular highlight
+        ctx.strokeStyle = "rgba(255,255,255,0.34)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(startX, ry - 2);
+        ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 8 + sag, endX, ry - 2);
+        ctx.stroke();
+
+        // Metallic turnbuckle connectors at both ends
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillRect(backLeft - 4, ry - 4, 22, 8);
+        ctx.fillRect(backRight - 18, ry - 4, 22, 8);
+      });
+
+      // Vertical canvas spacer straps on back ropes
+      ropeSpacerXs.forEach((sx) => {
+        const sag = Math.sin(this.time * 24) * ropeBounce * 0.65;
+        ctx.fillStyle = "rgba(241, 245, 249, 0.85)";
+        ctx.fillRect(sx - 3, ropeYs[0] + 6 + sag * 0.5, 6, ropeYs[2] - ropeYs[0] + 2);
+      });
+
+      // 3) Side perspective ropes (receding toward viewer on left & right)
+      ropeYs.forEach((ry, i) => {
+        const fy = frontRopeYs[i];
+        const sag = Math.sin(this.time * 20 + i) * ropeBounce * 0.45;
+        ctx.strokeStyle = ropeColors[i];
+        ctx.lineWidth = 9;
+        ctx.lineCap = "round";
+
+        // Left side rope
+        ctx.beginPath();
+        ctx.moveTo(backLeft, ry);
+        ctx.quadraticCurveTo(100, (ry + fy) * 0.5 + sag, -14, fy);
+        ctx.stroke();
+
+        // Right side rope
+        ctx.beginPath();
+        ctx.moveTo(backRight, ry);
+        ctx.quadraticCurveTo(1180, (ry + fy) * 0.5 + sag, VIRTUAL_W + 14, fy);
+        ctx.stroke();
+
+        // Glossy sheen
+        ctx.strokeStyle = "rgba(255,255,255,0.28)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(backLeft, ry - 2);
+        ctx.quadraticCurveTo(100, (ry + fy) * 0.5 - 2 + sag, -14, fy - 2);
+        ctx.moveTo(backRight, ry - 2);
+        ctx.quadraticCurveTo(1180, (ry + fy) * 0.5 - 2 + sag, VIRTUAL_W + 14, fy - 2);
+        ctx.stroke();
+      });
+
+      // 4) Back Corner Posts (Blue left corner, Red right corner)
+      this.drawCornerPost(ctx, backLeft, 232, 174, "#0284c7", "#38bdf8");
+      this.drawCornerPost(ctx, backRight, 232, 174, "#be123c", "#f43f5e");
+
+      // 5) Front Ring Apron Skirt (full-bleed edge-to-edge)
       const apronGrad = ctx.createLinearGradient(0, frontY, 0, VIRTUAL_H);
-      apronGrad.addColorStop(0, "#0f172a");
-      apronGrad.addColorStop(1, "#070a12");
+      apronGrad.addColorStop(0, "#10192c");
+      apronGrad.addColorStop(1, "#060912");
       ctx.fillStyle = apronGrad;
-      ctx.fillRect(0, frontY, VIRTUAL_W, VIRTUAL_H - frontY);
+      ctx.fillRect(-bleedX, frontY, VIRTUAL_W + bleedX * 2, VIRTUAL_H - frontY + bleedY);
 
-      ctx.fillStyle = "#facc15";
-      ctx.fillRect(0, frontY, VIRTUAL_W, 5);
+      // Gold top apron trim bar
+      const trimGrad = ctx.createLinearGradient(0, frontY, VIRTUAL_W, frontY);
+      trimGrad.addColorStop(0, "#0284c7");
+      trimGrad.addColorStop(0.22, "#facc15");
+      trimGrad.addColorStop(0.78, "#facc15");
+      trimGrad.addColorStop(1, "#f43f5e");
+      ctx.fillStyle = trimGrad;
+      ctx.fillRect(-bleedX, frontY, VIRTUAL_W + bleedX * 2, 6);
+
+      // Repeating apron branding typography
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.font = "900 32px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      [210, 640, 1070].forEach((tx) => {
+        ctx.fillText("RINGSIDE", tx, frontY + 46);
+      });
+      ctx.restore();
     }
 
     drawCornerPost(ctx, x, topY, height, darkColor, brightColor) {
-      // Metal pole
-      ctx.fillStyle = "#64748b";
+      // Steel post column
+      ctx.fillStyle = "#475569";
       ctx.fillRect(x - 10, topY, 20, height);
-      // Corner pad cushion
-      const grad = ctx.createLinearGradient(x - 18, topY, x + 18, topY);
+      // Post cap
+      ctx.fillStyle = "#94a3b8";
+      ctx.beginPath();
+      ctx.ellipse(x, topY, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Padded corner cushion
+      const grad = ctx.createLinearGradient(x - 19, topY, x + 19, topY);
       grad.addColorStop(0, darkColor);
-      grad.addColorStop(0.5, brightColor);
+      grad.addColorStop(0.48, brightColor);
       grad.addColorStop(1, darkColor);
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.roundRect(x - 18, topY + 30, 36, height - 38, 10);
+      roundRectPath(ctx, x - 19, topY + 30, 38, height - 38, 10);
       ctx.fill();
+
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Base ring skirt collar
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(x - 22, topY + height - 10, 44, 12);
     }
 
     drawTimingCue(ctx, cue, diff) {
@@ -1478,7 +1813,7 @@
       this.updateHUD();
       this.showOverlay("title");
 
-      requestAnimationFrame((now) => this.loop(now));
+      this.rafId = requestAnimationFrame((now) => this.loop(now));
     }
 
     cacheDom() {
@@ -1536,9 +1871,12 @@
     }
 
     bindEvents() {
-      window.addEventListener("resize", () => this.renderer.resize());
-      if ("ResizeObserver" in window) {
-        new ResizeObserver(() => this.renderer.resize()).observe(this.canvas.parentElement);
+      const handleResize = () => this.renderer.resize();
+      window.addEventListener("resize", handleResize);
+      window.addEventListener("orientationchange", handleResize);
+      if ("ResizeObserver" in window && this.canvas.parentElement) {
+        this.resizeObserver = new ResizeObserver(handleResize);
+        this.resizeObserver.observe(this.canvas.parentElement);
       }
 
       this.dom.diffBtns.forEach((btn) => {
@@ -2078,7 +2416,33 @@
       }
 
       this.renderer.render(this.mode === "pause" ? 0 : dt, this);
-      requestAnimationFrame((n) => this.loop(n));
+      this.rafId = requestAnimationFrame((n) => this.loop(n));
+    }
+
+    /**
+     * Future-phase hook: continuous player footwork / positioning inside RING_BOUNDS.
+     * Override or extend when adding free left/right movement.
+     */
+    updatePlayerMovement(_dt) {
+      // Ready for Phase 2 footwork (e.g. this.player.move(inputDir, dt))
+    }
+
+    /**
+     * Future-phase hook: opponent AI state machine (telegraphed attacks, patterns, feints).
+     */
+    updateOpponentAI(dt) {
+      if (this.activeCue) {
+        this.activeCue.elapsed += dt;
+        this.activeCue.progress = this.activeCue.elapsed / this.activeCue.duration;
+        if (this.activeCue.elapsed > this.activeCue.duration + this.diff.goodWindow) {
+          this.resolveMiss(this.activeCue, "TOO SLOW!");
+        }
+      } else {
+        this.nextCueTimer -= dt;
+        if (this.nextCueTimer <= 0) {
+          this.spawnCue();
+        }
+      }
     }
 
     step(dt) {
@@ -2126,19 +2490,9 @@
         return;
       }
 
-      // Active timing cue progression
-      if (this.activeCue) {
-        this.activeCue.elapsed += dt;
-        this.activeCue.progress = this.activeCue.elapsed / this.activeCue.duration;
-        if (this.activeCue.elapsed > this.activeCue.duration + this.diff.goodWindow) {
-          this.resolveMiss(this.activeCue, "TOO SLOW!");
-        }
-      } else {
-        this.nextCueTimer -= dt;
-        if (this.nextCueTimer <= 0) {
-          this.spawnCue();
-        }
-      }
+      // Modular phase hooks for movement, opponent AI, and combat cues
+      this.updatePlayerMovement(dt);
+      this.updateOpponentAI(dt);
 
       this.updateHUD();
     }
