@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Gym-ready boxing round timer with configurable rounds, rest, warnings, presets, and realistic Web Audio bell cues." />
+  <title>Boxing Round Timer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-phase="idle">
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">RINGSIDE</span>
+        <span class="brand-tag">TIMER</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-settings-toggle" class="icon-btn" type="button" aria-expanded="true" aria-controls="settings-panel" title="Settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span class="btn-text">Settings</span>
+        </button>
+
+        <button id="btn-mute" class="icon-btn" type="button" aria-label="Mute sound" aria-pressed="false" title="Mute / Unmute (M)">
+          <svg class="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+
+        <button id="btn-fullscreen" class="icon-btn" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+          <svg class="icon-fs-enter" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <svg class="icon-fs-exit" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-layout">
+      <section class="timer-stage" aria-label="Boxing timer">
+        <div class="presets" role="group" aria-label="Workout presets">
+          <button class="preset-btn active" type="button" data-preset="pro">
+            <span class="preset-name">Pro</span>
+            <span class="preset-meta">12 × 3:00</span>
+          </button>
+          <button class="preset-btn" type="button" data-preset="amateur">
+            <span class="preset-name">Amateur</span>
+            <span class="preset-meta">3 × 3:00</span>
+          </button>
+          <button class="preset-btn" type="button" data-preset="fitness">
+            <span class="preset-name">Fitness</span>
+            <span class="preset-meta">5 × 2:00</span>
+          </button>
+          <button class="preset-btn" type="button" data-preset="tabata">
+            <span class="preset-name">Tabata</span>
+            <span class="preset-meta">8 × 0:20</span>
+          </button>
+        </div>
+
+        <div class="dial-wrapper">
+          <svg class="dial-svg" viewBox="0 0 360 360" aria-hidden="true">
+            <circle class="dial-track" cx="180" cy="180" r="158"></circle>
+            <circle id="dial-progress" class="dial-progress" cx="180" cy="180" r="158"></circle>
+          </svg>
+
+          <div class="dial-content">
+            <div id="phase-badge" class="phase-badge" aria-live="polite">READY</div>
+            <div id="time-display" class="time-display" aria-live="off">03:00</div>
+            <div id="round-display" class="round-display">ROUND 1 / 12</div>
+            <div id="sub-display" class="sub-display">Total: 47:00</div>
+          </div>
+        </div>
+
+        <div id="round-dots" class="round-dots" aria-label="Round progress"></div>
+
+        <div class="controls">
+          <button id="btn-reset" class="ctrl-btn ctrl-secondary" type="button" title="Reset (R)" aria-label="Reset timer">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+            <span>Reset</span>
+          </button>
+
+          <button id="btn-toggle" class="ctrl-btn ctrl-primary" type="button" title="Start / Pause (Space)">
+            <svg class="icon-play" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+              <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+            </svg>
+            <span id="btn-toggle-label">Start</span>
+          </button>
+
+          <button id="btn-skip" class="ctrl-btn ctrl-secondary" type="button" title="Skip phase (N)" aria-label="Skip to next phase">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 4 15 12 5 20 5 4"></polygon>
+              <line x1="19" y1="5" x2="19" y2="19"></line>
+            </svg>
+            <span>Skip</span>
+          </button>
+        </div>
+
+        <p class="shortcuts-hint" aria-hidden="true">
+          <kbd>Space</kbd> Start / Pause
+          <kbd>R</kbd> Reset
+          <kbd>N</kbd> Skip
+          <kbd>M</kbd> Mute
+          <kbd>F</kbd> Fullscreen
+        </p>
+      </section>
+
+      <aside id="settings-panel" class="settings-panel" aria-label="Timer settings">
+        <div class="settings-header">
+          <h2>Configuration</h2>
+          <button id="btn-settings-close" class="icon-btn mobile-only" type="button" aria-label="Close settings">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-row">
+            <label for="input-rounds">Rounds</label>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-step="rounds" data-delta="-1" aria-label="Decrease rounds">−</button>
+              <input id="input-rounds" type="number" min="1" max="99" value="12" inputmode="numeric" />
+              <button type="button" class="step-btn" data-step="rounds" data-delta="1" aria-label="Increase rounds">+</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <label for="input-round-min">Round Time</label>
+            <div class="time-inputs">
+              <input id="input-round-min" type="number" min="0" max="59" value="3" aria-label="Round minutes" inputmode="numeric" />
+              <span class="colon">:</span>
+              <input id="input-round-sec" type="number" min="0" max="59" value="0" aria-label="Round seconds" inputmode="numeric" />
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <label for="input-rest-min">Rest Time</label>
+            <div class="time-inputs">
+              <input id="input-rest-min" type="number" min="0" max="59" value="1" aria-label="Rest minutes" inputmode="numeric" />
+              <span class="colon">:</span>
+              <input id="input-rest-sec" type="number" min="0" max="59" value="0" aria-label="Rest seconds" inputmode="numeric" />
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <label for="input-prep">Get Ready (s)</label>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-step="prep" data-delta="-5" aria-label="Decrease prep time">−</button>
+              <input id="input-prep" type="number" min="0" max="60" value="5" inputmode="numeric" />
+              <button type="button" class="step-btn" data-step="prep" data-delta="5" aria-label="Increase prep time">+</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <label for="input-warning">Warning Clapper (s)</label>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-step="warning" data-delta="-5" aria-label="Decrease warning time">−</button>
+              <input id="input-warning" type="number" min="0" max="60" value="10" inputmode="numeric" />
+              <button type="button" class="step-btn" data-step="warning" data-delta="5" aria-label="Increase warning time">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="setting-group">
+          <div class="setting-row toggle-row">
+            <label for="toggle-bell">Round Bell</label>
+            <input id="toggle-bell" class="switch" type="checkbox" checked />
+          </div>
+
+          <div class="setting-row toggle-row">
+            <label for="toggle-clapper">Clapper Warning</label>
+            <input id="toggle-clapper" class="switch" type="checkbox" checked />
+          </div>
+
+          <div class="setting-row toggle-row">
+            <label for="toggle-countdown">3-2-1 Countdown Beeps</label>
+            <input id="toggle-countdown" class="switch" type="checkbox" checked />
+          </div>
+
+          <div class="setting-row volume-row">
+            <label for="input-volume">Volume <span id="volume-value">85%</span></label>
+            <input id="input-volume" type="range" min="0" max="100" value="85" />
+          </div>
+
+          <div class="audio-test-row">
+            <button id="btn-test-bell" class="test-btn" type="button">Test Bell</button>
+            <button id="btn-test-clapper" class="test-btn" type="button">Test Clapper</button>
+          </div>
+        </div>
+
+        <p id="settings-summary" class="settings-summary">
+          12 rounds · 3:00 fight · 1:00 rest · Total 47:00
+        </p>
+      </aside>
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
