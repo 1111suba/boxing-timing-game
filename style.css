@@ -726,9 +726,9 @@ body.is-fullscreen #btn-fullscreen .icon-fs-exit { display: block; }
   transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
-.diff-rookie { --card-accent: #4ade80; }
-.diff-contender { --card-accent: #facc15; }
-.diff-champion { --card-accent: #fb7185; }
+.diff-beginner { --card-accent: #4ade80; }
+.diff-medium { --card-accent: #facc15; }
+.diff-advanced { --card-accent: #fb7185; }
 
 .diff-tier {
   font-size: 0.58rem;

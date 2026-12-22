@@ -77,24 +77,26 @@
   }
 
   const DIFFICULTIES = {
-    rookie: {
-      label: "Rookie",
+    beginner: {
+      label: "Beginner",
       enemyName: "BRUISER BEN",
       rounds: 3,
       roundSeconds: 60,
       restSeconds: 10,
-      enemyHp: 180,
-      cueDurationMin: 1.05,
-      cueDurationMax: 1.25,
-      cueGapMin: 0.72,
-      cueGapMax: 1.08,
-      perfectWindow: 0.14,
-      goodWindow: 0.28,
-      enemyDamage: 12,
-      // Controlled opponent attack interval (seconds between enemy attacks)
-      attackIntervalMin: 3.4,
-      attackIntervalMax: 4.6,
+      enemyHp: 160,
+      // Slow opponent animation speed & forgiving attack timing windows
+      enemyAnimSpeed: 0.82,
+      cueDurationMin: 1.15,
+      cueDurationMax: 1.4,
+      cueGapMin: 0.78,
+      cueGapMax: 1.15,
+      perfectWindow: 0.16,
+      goodWindow: 0.3,
+      enemyDamage: 10,
+      attackIntervalMin: 3.6,
+      attackIntervalMax: 4.8,
       maxConsecutiveAttacks: 1,
+      comboChainDelay: null,
       enemyScaleX: 1.09,
       enemyScaleY: 1.05,
       enemyColors: {
@@ -111,23 +113,26 @@
         accent: "#fbbf24",
       },
     },
-    contender: {
-      label: "Contender",
+    medium: {
+      label: "Medium",
       enemyName: "IRON JAW",
       rounds: 3,
       roundSeconds: 90,
       restSeconds: 10,
       enemyHp: 240,
+      // Balanced classic speed & attack timing
+      enemyAnimSpeed: 1.0,
       cueDurationMin: 0.85,
       cueDurationMax: 1.05,
       cueGapMin: 0.56,
-      cueGapMax: 0.9,
+      cueGapMax: 0.88,
       perfectWindow: 0.11,
       goodWindow: 0.23,
       enemyDamage: 16,
-      attackIntervalMin: 2.5,
-      attackIntervalMax: 3.6,
+      attackIntervalMin: 2.4,
+      attackIntervalMax: 3.4,
       maxConsecutiveAttacks: 1,
+      comboChainDelay: null,
       enemyScaleX: 1.13,
       enemyScaleY: 1.08,
       enemyColors: {
@@ -144,23 +149,26 @@
         accent: "#fde047",
       },
     },
-    champion: {
-      label: "Champion",
+    advanced: {
+      label: "Advanced",
       enemyName: "KING VIPER",
       rounds: 5,
       roundSeconds: 90,
       restSeconds: 10,
       enemyHp: 320,
-      cueDurationMin: 0.7,
-      cueDurationMax: 0.9,
-      cueGapMin: 0.44,
-      cueGapMax: 0.72,
-      perfectWindow: 0.09,
-      goodWindow: 0.19,
+      // Fast aggressive opponent speed, tight timing & chained 2-hit combos
+      enemyAnimSpeed: 1.28,
+      cueDurationMin: 0.64,
+      cueDurationMax: 0.82,
+      cueGapMin: 0.38,
+      cueGapMax: 0.62,
+      perfectWindow: 0.085,
+      goodWindow: 0.175,
       enemyDamage: 20,
-      attackIntervalMin: 1.9,
-      attackIntervalMax: 2.8,
+      attackIntervalMin: 1.55,
+      attackIntervalMax: 2.3,
       maxConsecutiveAttacks: 2,
+      comboChainDelay: 0.32,
       enemyScaleX: 1.1,
       enemyScaleY: 1.1,
       enemyColors: {
@@ -723,6 +731,7 @@
       this.counterReady = false;
       this.scaleX = options.scaleX ?? 1;
       this.scaleY = options.scaleY ?? 1;
+      this.animSpeed = options.animSpeed ?? 1;
       this.colors = options.colors;
       this.maxHp = options.maxHp || 100;
       this.hp = this.maxHp;
@@ -762,11 +771,12 @@
       };
     }
 
-    /** Swap visual rival styling & build (e.g. when selecting difficulty). */
-    applyAppearance(colors, scaleX = 1, scaleY = 1) {
+    /** Swap visual rival styling, build & movement speed (when selecting difficulty). */
+    applyAppearance(colors, scaleX = 1, scaleY = 1, animSpeed = 1) {
       this.colors = colors;
       this.scaleX = scaleX;
       this.scaleY = scaleY;
+      this.animSpeed = animSpeed;
     }
 
     reset(maxHp = this.maxHp) {
@@ -1179,8 +1189,8 @@
     }
 
     update(dt, isActive = true) {
-      const speed = this.pose === "stagger" ? 5.2 : isActive ? 4.4 : 2.8;
-      this.bobPhase += dt * speed;
+      const baseSpeed = this.pose === "stagger" ? 5.2 : isActive ? 4.4 : 2.8;
+      this.bobPhase += dt * baseSpeed * this.animSpeed;
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
       if (this.blockImpact > 0) this.blockImpact = Math.max(0, this.blockImpact - dt * 5.2);
 
@@ -3804,7 +3814,7 @@
       this.audio = new SoundEngine();
       this.vfx = new VFXManager();
 
-      this.diffKey = "contender";
+      this.diffKey = "medium";
       this.diff = DIFFICULTIES[this.diffKey];
 
       this.player = new Fighter({
@@ -3838,6 +3848,7 @@
         maxHp: this.diff.enemyHp,
         scaleX: this.diff.enemyScaleX,
         scaleY: this.diff.enemyScaleY,
+        animSpeed: this.diff.enemyAnimSpeed,
         colors: { ...this.diff.enemyColors },
       });
 
@@ -3961,9 +3972,12 @@
           this.dom.enemyName.textContent = this.diff.enemyName;
           this.dom.hudTimer.textContent = formatMMSS(this.diff.roundSeconds);
           this.dom.hudRound.textContent = `R1 / ${this.diff.rounds}`;
-          // Update the live rival boxer immediately on the title ring!
-          this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY);
+          // Update the live rival boxer & scoreboard HUD immediately on the title ring!
+          this.roundTimeLeft = this.diff.roundSeconds;
+          this.restTimeLeft = this.diff.restSeconds;
+          this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY, this.diff.enemyAnimSpeed);
           this.enemy.reset(this.diff.enemyHp);
+          this.updateHUD();
         });
       });
 
@@ -4200,7 +4214,7 @@
       this.diff = DIFFICULTIES[this.diffKey];
       this.vfx.reset();
       this.player.reset(100);
-      this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY);
+      this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY, this.diff.enemyAnimSpeed);
       this.enemy.reset(this.diff.enemyHp);
 
       this.score = 0;
@@ -4262,7 +4276,7 @@
       this.player.guardActive = false;
       if (this.dom.pauseSnapshot) {
         const timerStr = formatMMSS(this.pauseReturnMode === "rest" ? this.restTimeLeft : this.roundTimeLeft);
-        this.dom.pauseSnapshot.textContent = `Round ${this.round} / ${this.diff.rounds}  ·  ${timerStr}  ·  Score ${this.score}`;
+        this.dom.pauseSnapshot.textContent = `${this.diff.label.toUpperCase()}  ·  Round ${this.round} / ${this.diff.rounds}  ·  ${timerStr}  ·  Score ${this.score}`;
       }
       this.audio.playPause(true);
       this.showOverlay("pause");
@@ -4312,7 +4326,7 @@
       this.heldBlockKeys?.clear();
       this.vfx.reset();
       this.player.reset(100);
-      this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY);
+      this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY, this.diff.enemyAnimSpeed);
       this.enemy.reset(this.diff.enemyHp);
       this.updateCueHighlights();
       this.updateHUD();
@@ -4340,7 +4354,12 @@
         enemyAttack = this.pickEnemyAttack();
         type = enemyAttack.defense;
         this.enemyAttacksInRow += 1;
-        this.enemyAttackTimer = rand(this.diff.attackIntervalMin, this.diff.attackIntervalMax);
+        // On Advanced (comboChainDelay set), schedule a rapid chained follow-up attack!
+        if (this.enemyAttacksInRow < this.diff.maxConsecutiveAttacks && this.diff.comboChainDelay !== null) {
+          this.enemyAttackTimer = this.diff.comboChainDelay;
+        } else {
+          this.enemyAttackTimer = rand(this.diff.attackIntervalMin, this.diff.attackIntervalMax);
+        }
       } else {
         type = Math.random() < 0.58 ? "jab" : "heavy";
         this.enemyAttacksInRow = 0;
@@ -4507,7 +4526,17 @@
       }
 
       this.activeCue = null;
-      this.nextCueTimer = this.forceCounterNext ? 0.25 : rand(this.diff.cueGapMin, this.diff.cueGapMax);
+      const chainFollowUp =
+        !this.forceCounterNext &&
+        this.enemy.pose !== "stagger" &&
+        this.enemyAttacksInRow > 0 &&
+        this.enemyAttacksInRow < this.diff.maxConsecutiveAttacks &&
+        this.diff.comboChainDelay !== null;
+      this.nextCueTimer = this.forceCounterNext
+        ? 0.25
+        : chainFollowUp
+          ? this.diff.comboChainDelay
+          : rand(this.diff.cueGapMin, this.diff.cueGapMax);
       this.updateCueHighlights();
       this.updateHUD();
 
@@ -4555,7 +4584,14 @@
       }
 
       this.activeCue = null;
-      this.nextCueTimer = rand(this.diff.cueGapMin, this.diff.cueGapMax);
+      const chainMissFollowUp =
+        this.enemy.pose !== "stagger" &&
+        this.enemyAttacksInRow > 0 &&
+        this.enemyAttacksInRow < this.diff.maxConsecutiveAttacks &&
+        this.diff.comboChainDelay !== null;
+      this.nextCueTimer = chainMissFollowUp
+        ? this.diff.comboChainDelay
+        : rand(this.diff.cueGapMin, this.diff.cueGapMax);
       this.updateCueHighlights();
       this.updateHUD();
 
