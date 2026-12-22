@@ -85,12 +85,30 @@
       enemyHp: 180,
       cueDurationMin: 1.05,
       cueDurationMax: 1.25,
-      cueGapMin: 0.75,
-      cueGapMax: 1.15,
+      cueGapMin: 0.72,
+      cueGapMax: 1.08,
       perfectWindow: 0.14,
       goodWindow: 0.28,
-      enemyAttackChance: 0.36,
       enemyDamage: 12,
+      // Controlled opponent attack interval (seconds between enemy attacks)
+      attackIntervalMin: 3.4,
+      attackIntervalMax: 4.6,
+      maxConsecutiveAttacks: 1,
+      enemyScaleX: 1.09,
+      enemyScaleY: 1.05,
+      enemyColors: {
+        style: "bruiser",
+        skin: "#c98b63",
+        skinDark: "#965e3b",
+        hair: "#2b211a",
+        headband: null,
+        shorts: "#7f1d1d",
+        shortsTrim: "#f59e0b",
+        boot: "#18181b",
+        glove: "#ef4444",
+        gloveDark: "#991b1b",
+        accent: "#fbbf24",
+      },
     },
     contender: {
       label: "Contender",
@@ -101,12 +119,29 @@
       enemyHp: 240,
       cueDurationMin: 0.85,
       cueDurationMax: 1.05,
-      cueGapMin: 0.58,
-      cueGapMax: 0.92,
+      cueGapMin: 0.56,
+      cueGapMax: 0.9,
       perfectWindow: 0.11,
       goodWindow: 0.23,
-      enemyAttackChance: 0.44,
       enemyDamage: 16,
+      attackIntervalMin: 2.5,
+      attackIntervalMax: 3.6,
+      maxConsecutiveAttacks: 1,
+      enemyScaleX: 1.13,
+      enemyScaleY: 1.08,
+      enemyColors: {
+        style: "iron",
+        skin: "#b87c56",
+        skinDark: "#855233",
+        hair: "#111827",
+        headband: null,
+        shorts: "#881337",
+        shortsTrim: "#f43f5e",
+        boot: "#090d16",
+        glove: "#f43f5e",
+        gloveDark: "#9f1239",
+        accent: "#fde047",
+      },
     },
     champion: {
       label: "Champion",
@@ -117,14 +152,69 @@
       enemyHp: 320,
       cueDurationMin: 0.7,
       cueDurationMax: 0.9,
-      cueGapMin: 0.45,
-      cueGapMax: 0.74,
+      cueGapMin: 0.44,
+      cueGapMax: 0.72,
       perfectWindow: 0.09,
       goodWindow: 0.19,
-      enemyAttackChance: 0.5,
       enemyDamage: 20,
+      attackIntervalMin: 1.9,
+      attackIntervalMax: 2.8,
+      maxConsecutiveAttacks: 2,
+      enemyScaleX: 1.1,
+      enemyScaleY: 1.1,
+      enemyColors: {
+        style: "viper",
+        skin: "#a56d49",
+        skinDark: "#70452b",
+        hair: "#dc2626",
+        headband: null,
+        shorts: "#1e1b4b",
+        shortsTrim: "#facc15",
+        boot: "#0f0a1f",
+        glove: "#dc2626",
+        gloveDark: "#7f1d1d",
+        accent: "#facc15",
+      },
     },
   };
+
+  // Distinct opponent attack patterns with unique windup, strike animation, defense, and timing
+  const ENEMY_ATTACKS = {
+    straight_jab: {
+      key: "straight_jab",
+      label: "JAB!",
+      defense: "block",
+      windupPose: "windup_jab",
+      strikePose: "jab",
+      durationScale: 0.9,
+      damageScale: 0.8,
+      color: "#f43f5e",
+      whooshPitch: 1.16,
+    },
+    power_hook: {
+      key: "power_hook",
+      label: "HOOK!",
+      defense: "slip",
+      windupPose: "windup_hook",
+      strikePose: "hook",
+      durationScale: 1.12,
+      damageScale: 1.2,
+      color: "#f59e0b",
+      whooshPitch: 0.78,
+    },
+    sky_uppercut: {
+      key: "sky_uppercut",
+      label: "UPPERCUT!",
+      defense: "slip",
+      windupPose: "windup_uppercut",
+      strikePose: "uppercut",
+      durationScale: 1.22,
+      damageScale: 1.35,
+      color: "#fb7185",
+      whooshPitch: 0.62,
+    },
+  };
+  const ENEMY_ATTACK_KEYS = Object.keys(ENEMY_ATTACKS);
 
   const ACTION_META = {
     jab: { label: "JAB", color: "#38bdf8", keyHint: "A/J", x: 750, y: 315 },
@@ -427,6 +517,8 @@
       this.hitRopes = false;
       this.guardActive = false;
       this.counterReady = false;
+      this.scaleX = options.scaleX ?? 1;
+      this.scaleY = options.scaleY ?? 1;
       this.colors = options.colors;
       this.maxHp = options.maxHp || 100;
       this.hp = this.maxHp;
@@ -440,6 +532,13 @@
       this.hitFlash = 0;
       this.bobPhase = Math.random() * Math.PI * 2;
       this.koProgress = 0;
+    }
+
+    /** Swap visual rival styling & build (e.g. when selecting difficulty). */
+    applyAppearance(colors, scaleX = 1, scaleY = 1) {
+      this.colors = colors;
+      this.scaleX = scaleX;
+      this.scaleY = scaleY;
     }
 
     reset(maxHp = this.maxHp) {
@@ -662,13 +761,51 @@
         leadGlove = { x: 54, y: -148, r: 28, smear: 0, angle: 0, powerColor: "#a78bfa" };
         rearGlove = { x: 18, y: -136, r: 27, smear: 0, angle: 0, powerColor: "#a78bfa" };
         expression = "focus";
-      } else if (this.pose === "windup") {
-        swayX -= 36;
-        lean = -0.24;
-        crouch = 8;
-        rearShoulderOffset = -18;
-        rearGlove = { x: -38, y: -170, r: 33, smear: 0, angle: 0.25, powerColor: "#fb7185" };
-        leadGlove = { x: 82, y: -180, r: 27, smear: 0, angle: 0, powerColor: "#fb7185" };
+      } else if (this.pose === "hook") {
+        swayX += punchCurve * 68;
+        offsetY -= punchCurve * 8;
+        lean = 0.24 * punchCurve;
+        crouch = 8 * punchCurve;
+        rearShoulderOffset = 32 * punchCurve;
+        headTilt = 0.14 * punchCurve;
+        leadGlove = { x: 22, y: -136, r: 26, smear: 0, angle: 0, powerColor: "#f59e0b" };
+        rearGlove = {
+          x: 56 + punchCurve * 214,
+          y: -186 + Math.sin(t * Math.PI) * 30,
+          r: 36 + punchCurve * 10,
+          smear: punchCurve,
+          angle: 0.28 * punchCurve,
+          powerColor: isPlayer ? "#fde047" : "#f59e0b",
+        };
+        expression = "grit";
+      } else if (this.pose === "windup_jab") {
+        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6);
+        swayX -= 22;
+        lean = -0.14;
+        crouch = 6;
+        leadShoulderOffset = -18;
+        leadGlove = { x: 28, y: -178 - pulse * 5, r: 30 + pulse * 3, smear: 0, angle: -0.1, powerColor: "#f43f5e" };
+        rearGlove = { x: 18, y: -156, r: 28, smear: 0, angle: 0, powerColor: "#f43f5e" };
+        expression = "grit";
+      } else if (this.pose === "windup_hook" || this.pose === "windup") {
+        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6);
+        swayX -= 44;
+        lean = -0.3;
+        crouch = 10;
+        rearShoulderOffset = -28;
+        rearGlove = { x: -56 - pulse * 10, y: -178 - pulse * 8, r: 36 + pulse * 4, smear: 0, angle: 0.35, powerColor: "#f59e0b" };
+        leadGlove = { x: 84, y: -184, r: 27, smear: 0, angle: 0, powerColor: "#f59e0b" };
+        expression = "grit";
+      } else if (this.pose === "windup_uppercut") {
+        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6.5);
+        swayX -= 24;
+        offsetY += 28 + pulse * 4;
+        crouch = 24;
+        lean = 0.14;
+        headDuck = 12;
+        rearShoulderOffset = -14;
+        rearGlove = { x: 16, y: -74 + pulse * 6, r: 36 + pulse * 4, smear: 0, angle: -0.75, powerColor: "#fb7185" };
+        leadGlove = { x: 52, y: -162, r: 27, smear: 0, angle: 0, powerColor: "#fb7185" };
         expression = "grit";
       } else if (this.pose === "hurt") {
         swayX -= 50 * smoothCurve;
@@ -707,24 +844,24 @@
       const x = clamp(this.baseX + swayX * dir, visualEdges.minX, visualEdges.maxX);
       const y = this.baseY + bobY + offsetY;
 
-      // Subtle glowing ring marker under the player boxer for instant visual clarity
-      if (isPlayer && this.pose !== "ko") {
-        const ringColor =
-          this.pose === "block"
-            ? "#38bdf8"
-            : this.pose === "uppercut" || this.pose === "heavy"
-              ? "#fde047"
-              : this.pose === "slip"
-                ? "#a78bfa"
-                : "#38bdf8";
+      // Distinct ground ring marker under both fighters (blue hero vs crimson rival!)
+      if (this.pose !== "ko") {
+        const isWindup = this.pose.startsWith("windup");
+        let ringColor = isPlayer ? "#38bdf8" : "#f43f5e";
+        if (this.pose === "block") ringColor = isPlayer ? "#38bdf8" : "#fb7185";
+        else if (this.pose === "uppercut" || this.pose === "heavy" || this.pose === "stagger") ringColor = "#fde047";
+        else if (this.pose === "hook" || this.pose === "windup_hook") ringColor = "#f59e0b";
+        else if (this.pose === "slip") ringColor = "#a78bfa";
+        else if (isWindup) ringColor = "#fb7185";
+
         ctx.save();
         ctx.strokeStyle = ringColor;
-        ctx.globalAlpha = this.pose === "idle" ? 0.34 + 0.14 * Math.sin(this.bobPhase * 2) : 0.72;
-        ctx.lineWidth = this.pose === "idle" ? 3 : 4.5;
+        ctx.globalAlpha = this.pose === "idle" ? 0.34 + 0.14 * Math.sin(this.bobPhase * 2) : isWindup ? 0.85 : 0.72;
+        ctx.lineWidth = this.pose === "idle" ? 3 : isWindup ? 5.5 : 4.5;
         ctx.shadowColor = ringColor;
-        ctx.shadowBlur = this.pose === "idle" ? 10 : 20;
+        ctx.shadowBlur = this.pose === "idle" ? 10 : isWindup ? 26 : 20;
         ctx.beginPath();
-        ctx.ellipse(x, this.baseY + 8, 92, 22, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, this.baseY + 8, 92 * this.scaleX, 22, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -753,7 +890,7 @@
 
       ctx.save();
       ctx.translate(x, y);
-      ctx.scale(dir, 1);
+      ctx.scale(dir * this.scaleX, this.scaleY);
 
       // Legs / Boots (planted lower body, slight knee flex on crouch/block)
       if (this.pose !== "ko") {
@@ -787,7 +924,14 @@
       ctx.restore();
 
       // Rear glove layer ordering
-      if (this.pose === "heavy" || this.pose === "uppercut" || this.pose === "victory") {
+      if (
+        this.pose === "heavy" ||
+        this.pose === "hook" ||
+        this.pose === "uppercut" ||
+        this.pose === "victory" ||
+        this.pose === "windup_hook" ||
+        this.pose === "windup_uppercut"
+      ) {
         this.drawGlove(ctx, rearGlove.x, rearGlove.y, rearGlove.r, rearGlove.smear, false, rearGlove.angle, rearGlove.powerColor);
       } else {
         this.drawGlove(ctx, rearGlove.x, rearGlove.y, rearGlove.r, 0, true, rearGlove.angle, rearGlove.powerColor);
@@ -848,10 +992,55 @@
         return;
       }
 
-      // Crisp anime/arcade speed streaks on active attacks
-      if (punchCurve > 0.25 && (this.pose === "jab" || this.pose === "heavy" || this.pose === "uppercut")) {
+      // High-visibility danger telegraph accents during opponent attack windups
+      if (this.pose.startsWith("windup")) {
+        const pulse = 0.55 + 0.45 * Math.sin(this.bobPhase * 9);
         ctx.save();
-        ctx.globalAlpha = punchCurve * 0.78;
+        if (this.pose === "windup_jab") {
+          drawStar(ctx, 26, -184, 4, 15 + pulse * 6, 5, "#fb7185");
+          ctx.strokeStyle = "#f43f5e";
+          ctx.lineWidth = 4;
+          ctx.globalAlpha = 0.8 * pulse;
+          ctx.beginPath();
+          ctx.moveTo(46, -180);
+          ctx.lineTo(132, -180);
+          ctx.stroke();
+        } else if (this.pose === "windup_hook" || this.pose === "windup") {
+          ctx.strokeStyle = "#f59e0b";
+          ctx.shadowColor = "#f59e0b";
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 6;
+          ctx.globalAlpha = 0.88 * pulse;
+          ctx.beginPath();
+          ctx.arc(-18, -172, 68, Math.PI * 0.55, Math.PI * 1.48);
+          ctx.stroke();
+          drawStar(ctx, -60, -182, 4, 18 + pulse * 7, 6, "#fde047");
+        } else if (this.pose === "windup_uppercut") {
+          ctx.strokeStyle = "#fb7185";
+          ctx.shadowColor = "#f43f5e";
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 6;
+          ctx.globalAlpha = 0.9 * pulse;
+          ctx.beginPath();
+          ctx.moveTo(26, -98);
+          ctx.lineTo(44, -182);
+          ctx.moveTo(26, -158);
+          ctx.lineTo(44, -182);
+          ctx.lineTo(60, -154);
+          ctx.stroke();
+          drawStar(ctx, 18, -74, 4, 18 + pulse * 7, 6, "#fde047");
+        }
+        ctx.restore();
+        return;
+      }
+
+      // Crisp anime/arcade speed streaks on active attacks
+      if (
+        punchCurve > 0.25 &&
+        (this.pose === "jab" || this.pose === "heavy" || this.pose === "hook" || this.pose === "uppercut")
+      ) {
+        ctx.save();
+        ctx.globalAlpha = punchCurve * 0.82;
         ctx.lineCap = "round";
 
         if (this.pose === "jab") {
@@ -866,6 +1055,14 @@
             ctx.lineTo(x2, y2);
             ctx.stroke();
           });
+        } else if (this.pose === "hook") {
+          ctx.strokeStyle = isPlayer ? "#fde047" : "#f59e0b";
+          ctx.lineWidth = 8;
+          ctx.shadowColor = "#f59e0b";
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(88, -160, 128, -Math.PI * 0.82, -Math.PI * 0.08);
+          ctx.stroke();
         } else if (this.pose === "heavy") {
           ctx.strokeStyle = isPlayer ? "#fde047" : "#fb7185";
           ctx.lineWidth = 5;
@@ -988,9 +1185,20 @@
       ctx.fillRect(-16, -122, 6, 32);
       ctx.fillRect(12, -122, 6, 32);
 
-      // Bold racing stripe on side
-      ctx.fillStyle = accent;
-      ctx.fillRect(30, -130, 11, 40);
+      // Championship trunks emblem / chevron for unmistakable rival styling
+      ctx.fillStyle = this.colors.accent;
+      if (this.id === "player") {
+        ctx.fillRect(30, -130, 11, 40);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(14, -130);
+        ctx.lineTo(42, -130);
+        ctx.lineTo(42, -98);
+        ctx.lineTo(28, -112);
+        ctx.lineTo(14, -98);
+        ctx.closePath();
+        ctx.fill();
+      }
 
       // Championship waistband belt
       ctx.fillStyle = shortsTrim;
@@ -1000,10 +1208,13 @@
       ctx.stroke();
 
       // Waistband badge plate
-      ctx.fillStyle = "#facc15";
+      ctx.fillStyle = this.id === "player" ? "#facc15" : "#fef08a";
       ctx.beginPath();
       roundRectPath(ctx, -8, -137, 26, 11, 3);
       ctx.fill();
+      if (this.id === "enemy") {
+        drawStar(ctx, 5, -131.5, 4, 4.5, 2, "#9f1239");
+      }
     }
 
     drawTorso(ctx) {
@@ -1082,10 +1293,11 @@
       ctx.fill();
       ctx.stroke();
 
-      // Hair silhouette (spiky heroic arcade style for player!)
+      // Hair silhouette (distinct per fighter style!)
+      const style = this.colors.style || (this.id === "player" ? "hero" : "iron");
       ctx.fillStyle = hair;
       ctx.beginPath();
-      if (this.id === "player") {
+      if (style === "hero") {
         ctx.moveTo(-24, -246);
         ctx.lineTo(-28, -262);
         ctx.lineTo(-10, -258);
@@ -1095,9 +1307,23 @@
         ctx.lineTo(28, -258);
         ctx.lineTo(38, -252);
         ctx.quadraticCurveTo(10, -256, -24, -246);
+      } else if (style === "viper") {
+        ctx.moveTo(-18, -252);
+        ctx.lineTo(-8, -280);
+        ctx.lineTo(8, -268);
+        ctx.lineTo(20, -284);
+        ctx.lineTo(34, -258);
+        ctx.lineTo(22, -248);
+        ctx.closePath();
+      } else if (style === "bruiser") {
+        ctx.arc(6, -245, 29, Math.PI * 1.0, Math.PI * 1.98);
+        ctx.quadraticCurveTo(18, -254, -20, -248);
       } else {
-        ctx.arc(6, -244, 30, Math.PI * 0.94, Math.PI * 2.02);
-        ctx.quadraticCurveTo(22, -254, -20, -248);
+        ctx.moveTo(-22, -248);
+        ctx.lineTo(-20, -272);
+        ctx.lineTo(30, -272);
+        ctx.lineTo(34, -250);
+        ctx.quadraticCurveTo(8, -254, -22, -248);
       }
       ctx.closePath();
       ctx.fill();
@@ -1135,12 +1361,42 @@
         ctx.closePath();
         ctx.fill();
       } else {
-        // Rival brow band stripe
+        // Rival brow band stripe + distinctive tough-guy jaw / beard / scar details
         ctx.fillStyle = accent;
-        ctx.fillRect(-14, -254, 48, 6);
+        ctx.fillRect(-16, -254, 50, 6);
+
+        if (style === "iron") {
+          ctx.fillStyle = "#1f2937";
+          ctx.beginPath();
+          ctx.moveTo(4, -224);
+          ctx.quadraticCurveTo(22, -198, 38, -216);
+          ctx.lineTo(36, -226);
+          ctx.quadraticCurveTo(20, -214, 4, -224);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255, 220, 200, 0.55)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(14, -244);
+          ctx.lineTo(24, -226);
+          ctx.stroke();
+        } else if (style === "bruiser") {
+          ctx.fillStyle = "rgba(30, 22, 18, 0.45)";
+          ctx.beginPath();
+          ctx.arc(20, -217, 15, 0.1, Math.PI * 0.92);
+          ctx.fill();
+        } else if (style === "viper") {
+          ctx.fillStyle = "#18181b";
+          ctx.beginPath();
+          ctx.moveTo(-4, -228);
+          ctx.quadraticCurveTo(22, -202, 37, -219);
+          ctx.lineTo(33, -224);
+          ctx.quadraticCurveTo(18, -212, -4, -228);
+          ctx.fill();
+        }
       }
 
-      // Eyes & expression
+      // Eyes & expression (glows fiery amber/red during opponent attack windup!)
+      const isWindupEyes = this.pose.startsWith("windup");
       ctx.strokeStyle = "#111827";
       ctx.fillStyle = "#111827";
       ctx.lineWidth = 3.2;
@@ -1154,12 +1410,11 @@
         ctx.lineTo(14, -230);
         ctx.stroke();
       } else {
-        // Eye white + sharp pupil
-        ctx.fillStyle = "#f8fafc";
+        ctx.fillStyle = isWindupEyes ? "#fef08a" : "#f8fafc";
         ctx.beginPath();
         ctx.ellipse(20, -235, 6.2, expression === "hurt" ? 3 : 6, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#0f172a";
+        ctx.fillStyle = isWindupEyes ? "#dc2626" : "#0f172a";
         ctx.beginPath();
         ctx.ellipse(22, -235, 3.2, expression === "hurt" ? 2 : 4, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -2482,13 +2737,19 @@
       this.audio = new SoundEngine();
       this.vfx = new VFXManager();
 
+      this.diffKey = "contender";
+      this.diff = DIFFICULTIES[this.diffKey];
+
       this.player = new Fighter({
         id: "player",
         side: 1,
         x: RING_BOUNDS.playerStartX,
         y: RING_BOUNDS.floorY,
         maxHp: 100,
+        scaleX: 1,
+        scaleY: 1,
         colors: {
+          style: "hero",
           skin: "#e8b48a",
           skinDark: "#c98f63",
           hair: "#1f2937",
@@ -2507,23 +2768,12 @@
         side: -1,
         x: RING_BOUNDS.enemyStartX,
         y: RING_BOUNDS.floorY,
-        maxHp: 240,
-        colors: {
-          skin: "#c68b63",
-          skinDark: "#9b6441",
-          hair: "#111827",
-          headband: null,
-          shorts: "#9f1239",
-          shortsTrim: "#f43f5e",
-          boot: "#111827",
-          glove: "#f43f5e",
-          gloveDark: "#9f1239",
-          accent: "#fde047",
-        },
+        maxHp: this.diff.enemyHp,
+        scaleX: this.diff.enemyScaleX,
+        scaleY: this.diff.enemyScaleY,
+        colors: { ...this.diff.enemyColors },
       });
 
-      this.diffKey = "contender";
-      this.diff = DIFFICULTIES[this.diffKey];
       this.mode = "title"; // title | intro | fight | rest | pause | gameover
       this.round = 1;
       this.roundTimeLeft = this.diff.roundSeconds;
@@ -2542,6 +2792,10 @@
 
       this.activeCue = null;
       this.nextCueTimer = 0.85;
+      // Controlled opponent attack interval state
+      this.enemyAttackTimer = rand(this.diff.attackIntervalMin, this.diff.attackIntervalMax);
+      this.lastEnemyAttackKey = null;
+      this.enemyAttacksInRow = 0;
       this.forceCounterNext = false;
       this.hitstopTimer = 0;
       this.gameoverTimeout = null;
@@ -2628,6 +2882,9 @@
           this.dom.enemyName.textContent = this.diff.enemyName;
           this.dom.hudTimer.textContent = formatMMSS(this.diff.roundSeconds);
           this.dom.hudRound.textContent = `R1 / ${this.diff.rounds}`;
+          // Update the live rival boxer immediately on the title ring!
+          this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY);
+          this.enemy.reset(this.diff.enemyHp);
         });
       });
 
@@ -2750,6 +3007,7 @@
       this.diff = DIFFICULTIES[this.diffKey];
       this.vfx.reset();
       this.player.reset(100);
+      this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY);
       this.enemy.reset(this.diff.enemyHp);
 
       this.score = 0;
@@ -2772,6 +3030,9 @@
       this.lastBeepSec = null;
       this.activeCue = null;
       this.nextCueTimer = 0.72;
+      this.enemyAttackTimer = rand(this.diff.attackIntervalMin * 0.75, this.diff.attackIntervalMax * 0.9);
+      this.lastEnemyAttackKey = null;
+      this.enemyAttacksInRow = 0;
       this.forceCounterNext = false;
       this.introTimer = 1.15;
       this.mode = "intro";
@@ -2814,29 +3075,50 @@
       this.activeCue = null;
       this.vfx.reset();
       this.player.reset(100);
+      this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY);
       this.enemy.reset(this.diff.enemyHp);
       this.updateCueHighlights();
       this.updateHUD();
       this.showOverlay("title");
     }
 
-    spawnCue() {
+    /** Select a varied opponent attack without repeating the same move consecutively. */
+    pickEnemyAttack() {
+      const candidates = ENEMY_ATTACK_KEYS.filter((k) => k !== this.lastEnemyAttackKey);
+      const chosenKey = candidates[Math.floor(Math.random() * candidates.length)];
+      this.lastEnemyAttackKey = chosenKey;
+      return ENEMY_ATTACKS[chosenKey];
+    }
+
+    /** Spawn either a player offense opening, a counter uppercut, or a telegraphed rival attack. */
+    spawnCue(forceEnemyAttack = false) {
       let type;
+      let enemyAttack = null;
+
       if (this.forceCounterNext) {
         type = "counter";
         this.forceCounterNext = false;
-      } else if (Math.random() < this.diff.enemyAttackChance) {
-        type = Math.random() < 0.56 ? "block" : "slip";
+        this.enemyAttacksInRow = 0;
+      } else if (forceEnemyAttack && this.enemy.pose !== "stagger") {
+        enemyAttack = this.pickEnemyAttack();
+        type = enemyAttack.defense;
+        this.enemyAttacksInRow += 1;
+        this.enemyAttackTimer = rand(this.diff.attackIntervalMin, this.diff.attackIntervalMax);
       } else {
         type = Math.random() < 0.58 ? "jab" : "heavy";
+        this.enemyAttacksInRow = 0;
       }
 
-      const dur = type === "counter"
-        ? Math.max(0.75, this.diff.cueDurationMin)
-        : rand(this.diff.cueDurationMin, this.diff.cueDurationMax);
+      const baseDur = rand(this.diff.cueDurationMin, this.diff.cueDurationMax);
+      const dur = enemyAttack
+        ? baseDur * enemyAttack.durationScale
+        : type === "counter"
+          ? Math.max(0.75, this.diff.cueDurationMin)
+          : baseDur;
 
       this.activeCue = {
         type,
+        enemyAttack,
         elapsed: 0,
         duration: dur,
         progress: 0,
@@ -2844,9 +3126,10 @@
       };
       this.totalCues += 1;
 
-      if (type === "block" || type === "slip") {
-        this.enemy.setPose("windup", dur + 0.12);
-        this.audio.playWhoosh(0.85);
+      if (enemyAttack) {
+        this.enemy.setPose(enemyAttack.windupPose, dur + 0.14);
+        this.audio.playWhoosh(enemyAttack.whooshPitch);
+        this.vfx.spawnPopup(this.enemy.baseX, this.enemy.baseY - 340, enemyAttack.label, enemyAttack.color, 0.85);
       } else {
         this.audio.playWhoosh(1.25);
       }
@@ -2908,8 +3191,9 @@
 
       const defensePos = getCueAnchor(cue.type, this.player, this.enemy);
       if (isDefense) {
+        const strikePose = cue.enemyAttack ? cue.enemyAttack.strikePose : "jab";
         this.player.setPose(cue.type, 0.3);
-        this.enemy.setPose(Math.random() < 0.5 ? "jab" : "heavy", 0.28);
+        this.enemy.setPose(strikePose, strikePose === "uppercut" ? 0.38 : 0.3);
 
         if (isPerfect) {
           this.audio.playParry();
@@ -2979,18 +3263,20 @@
       this.combo = 0;
 
       if (isDefense) {
-        // Enemy lands the shot!
+        // Enemy lands their specific attack!
         const hitX = this.player.baseX + 45;
         const hitY = this.player.baseY - 265;
-        this.enemy.setPose("heavy", 0.3);
-        this.player.takeDamage(this.diff.enemyDamage);
-        this.audio.playPunch("heavy");
-        this.vfx.spawnBurst(hitX, hitY, "#f43f5e", 18);
-        this.vfx.addFlash("#f43f5e", 0.26);
-        this.vfx.addShake(15);
-        this.vfx.addRopeBounce(9);
-        this.vfx.spawnPopup(hitX, hitY - 70, `-${this.diff.enemyDamage}`, "#fb7185", 1.1);
-        this.renderer.exciteCrowd(0.4);
+        const strikePose = cue.enemyAttack ? cue.enemyAttack.strikePose : "heavy";
+        const incomingDmg = Math.round(this.diff.enemyDamage * (cue.enemyAttack ? cue.enemyAttack.damageScale : 1));
+        this.enemy.setPose(strikePose, strikePose === "uppercut" ? 0.38 : 0.3);
+        this.player.takeDamage(incomingDmg);
+        this.audio.playPunch(strikePose === "uppercut" || strikePose === "hook" ? "crit" : "heavy");
+        this.vfx.spawnBurst(hitX, hitY, "#f43f5e", strikePose === "uppercut" ? 24 : 18);
+        this.vfx.addFlash("#f43f5e", 0.28);
+        this.vfx.addShake(strikePose === "uppercut" ? 19 : 15);
+        this.vfx.addRopeBounce(strikePose === "uppercut" ? 12 : 9);
+        this.vfx.spawnPopup(hitX, hitY - 70, `-${incomingDmg}`, "#fb7185", 1.12);
+        this.renderer.exciteCrowd(0.45);
       } else {
         this.audio.playBlockThud();
         this.player.stamina = Math.max(0, this.player.stamina - 8);
@@ -3220,9 +3506,14 @@
     }
 
     /**
-     * Future-phase hook: opponent AI state machine (telegraphed attacks, patterns, feints).
+     * Opponent AI state machine with controlled attack intervals & varied attack patterns.
      */
     updateOpponentAI(dt) {
+      // Controlled interval countdown pauses while staggered so counters always feel fair
+      if (this.enemy.pose !== "stagger") {
+        this.enemyAttackTimer = Math.max(0, this.enemyAttackTimer - dt);
+      }
+
       if (this.activeCue) {
         this.activeCue.elapsed += dt;
         this.activeCue.progress = this.activeCue.elapsed / this.activeCue.duration;
@@ -3232,7 +3523,12 @@
       } else {
         this.nextCueTimer -= dt;
         if (this.nextCueTimer <= 0) {
-          this.spawnCue();
+          const canEnemyAttack =
+            !this.forceCounterNext &&
+            this.enemy.pose !== "stagger" &&
+            this.enemyAttackTimer <= 0 &&
+            this.enemyAttacksInRow < this.diff.maxConsecutiveAttacks;
+          this.spawnCue(canEnemyAttack);
         }
       }
     }
