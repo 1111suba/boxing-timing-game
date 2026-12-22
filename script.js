@@ -1863,17 +1863,24 @@
     constructor() {
       this.particles = [];
       this.rings = [];
+      this.starbursts = [];
+      this.shieldArcs = [];
+      this.counterBeams = [];
       this.popups = [];
       this.shakeMag = 0;
       this.flashAlpha = 0;
       this.flashColor = "#ffffff";
       this.zoom = 1;
       this.ropeBounce = 0;
+      this.maxParticles = 150;
     }
 
     reset() {
       this.particles = [];
       this.rings = [];
+      this.starbursts = [];
+      this.shieldArcs = [];
+      this.counterBeams = [];
       this.popups = [];
       this.shakeMag = 0;
       this.flashAlpha = 0;
@@ -1898,28 +1905,115 @@
       this.ropeBounce = Math.max(this.ropeBounce, amount);
     }
 
+    /** Push particle safely while capping total count for locked 60fps performance. */
+    pushParticle(p) {
+      if (this.particles.length >= this.maxParticles) {
+        this.particles.shift();
+      }
+      this.particles.push(p);
+    }
+
     spawnBurst(x, y, color, count = 16, speedMin = 140, speedMax = 480) {
       for (let i = 0; i < count; i++) {
         const ang = rand(0, Math.PI * 2);
         const spd = rand(speedMin, speedMax);
-        this.particles.push({
+        const life = rand(0.28, 0.56);
+        this.pushParticle({
           x,
           y,
           vx: Math.cos(ang) * spd,
           vy: Math.sin(ang) * spd - 60,
-          life: rand(0.28, 0.58),
-          maxLife: 0.58,
-          size: rand(3.5, 8.5),
+          life,
+          maxLife: life,
+          size: rand(3.5, 8.2),
           color,
           gravity: 580,
+          kind: "spark",
         });
       }
+    }
+
+    /** Tapered velocity-aligned spark streaks for razor-sharp impact reads. */
+    spawnStreaks(x, y, color, count = 10, angleCenter = 0, spread = Math.PI * 2, speedMin = 240, speedMax = 620) {
+      for (let i = 0; i < count; i++) {
+        const ang = angleCenter + rand(-spread * 0.5, spread * 0.5);
+        const spd = rand(speedMin, speedMax);
+        const life = rand(0.18, 0.34);
+        this.pushParticle({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life,
+          maxLife: life,
+          size: rand(2.5, 4.8),
+          length: rand(14, 34),
+          color,
+          gravity: 220,
+          kind: "streak",
+        });
+      }
+    }
+
+    spawnStarburst(x, y, color, innerColor = "#ffffff", maxRadius = 64, spikes = 8, duration = 0.22) {
+      this.starbursts.push({ x, y, color, innerColor, maxRadius, spikes, age: 0, duration, rot: rand(0, Math.PI) });
+    }
+
+    /** Smooth punch impact effect scaled by power tier: "light" | "heavy" | "crit". */
+    spawnPunchFX(x, y, tier = "light", dir = 1) {
+      const isCrit = tier === "crit";
+      const isHeavy = tier === "heavy" || isCrit;
+      const primary = isCrit ? "#fde047" : isHeavy ? "#fbbf24" : "#38bdf8";
+      const streakDir = dir >= 0 ? 0 : Math.PI;
+
+      this.spawnStarburst(x, y, primary, "#ffffff", isCrit ? 92 : isHeavy ? 68 : 48, isCrit ? 10 : 8, isCrit ? 0.26 : 0.19);
+      this.spawnRing(x, y, primary, isCrit ? 150 : isHeavy ? 115 : 85, isCrit ? 0.34 : 0.26);
+      this.spawnStreaks(x, y, isCrit ? "#fef08a" : "#ffffff", isCrit ? 14 : isHeavy ? 10 : 7, streakDir, Math.PI * 1.15, isHeavy ? 280 : 190, isCrit ? 700 : 520);
+      this.spawnBurst(x, y, primary, isCrit ? 22 : isHeavy ? 14 : 9, 120, isCrit ? 520 : 380);
+    }
+
+    /** Smooth kinetic guard ripple for blocks and golden double-ripple for perfect parries. */
+    spawnBlockFX(x, y, isPerfect = false) {
+      const mainColor = isPerfect ? "#fde047" : "#38bdf8";
+      this.shieldArcs.push({
+        x,
+        y,
+        color: mainColor,
+        maxRadius: isPerfect ? 128 : 92,
+        age: 0,
+        duration: isPerfect ? 0.36 : 0.26,
+        double: isPerfect,
+      });
+      this.spawnStreaks(x + 12, y, mainColor, isPerfect ? 12 : 7, Math.PI, Math.PI * 1.05, 170, isPerfect ? 520 : 360);
+      if (isPerfect) {
+        this.spawnStarburst(x + 12, y, "#fde047", "#ffffff", 74, 8, 0.24);
+        this.spawnRing(x + 12, y, "#fef08a", 142, 0.36);
+        this.spawnBurst(x + 12, y, "#fde047", 18, 150, 460);
+      } else {
+        this.spawnBurst(x + 10, y, "#7dd3fc", 9, 90, 260);
+      }
+    }
+
+    /** Dramatic golden counter-uppercut effect (rising light pillar + double shockwave + starburst). */
+    spawnCounterFX(x, y) {
+      this.counterBeams.push({
+        x,
+        y,
+        width: 118,
+        age: 0,
+        duration: 0.42,
+      });
+      this.spawnStarburst(x, y, "#f59e0b", "#fef9c3", 122, 12, 0.3);
+      this.spawnRing(x, y, "#fde047", 182, 0.4);
+      this.spawnRing(x, y, "#ffffff", 136, 0.28);
+      this.spawnStreaks(x, y, "#fef08a", 18, -Math.PI * 0.5, Math.PI * 1.35, 300, 760);
+      this.spawnBurst(x, y, "#facc15", 26, 160, 560);
     }
 
     spawnConfetti(count = 70) {
       const palette = ["#facc15", "#38bdf8", "#f43f5e", "#4ade80", "#ffffff"];
       for (let i = 0; i < count; i++) {
-        this.particles.push({
+        this.pushParticle({
           x: rand(220, VIRTUAL_W - 220),
           y: rand(-40, 180),
           vx: rand(-180, 180),
@@ -1929,6 +2023,7 @@
           size: rand(6, 12),
           color: palette[i % palette.length],
           gravity: 190,
+          kind: "spark",
         });
       }
     }
@@ -1952,8 +2047,8 @@
 
     update(dt) {
       this.shakeMag = Math.max(0, this.shakeMag - dt * 54);
-      this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.2);
-      this.zoom = lerp(this.zoom, 1, clamp(dt * 9, 0, 1));
+      this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.3);
+      this.zoom = lerp(this.zoom, 1, 1 - Math.exp(-9 * dt));
       this.ropeBounce *= Math.pow(0.08, dt);
 
       for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -1963,6 +2058,7 @@
           this.particles.splice(i, 1);
           continue;
         }
+        p.vx *= Math.pow(p.kind === "streak" ? 0.14 : 0.45, dt);
         p.vy += p.gravity * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
@@ -1974,6 +2070,24 @@
         if (r.age >= r.duration) this.rings.splice(i, 1);
       }
 
+      for (let i = this.starbursts.length - 1; i >= 0; i--) {
+        const s = this.starbursts[i];
+        s.age += dt;
+        if (s.age >= s.duration) this.starbursts.splice(i, 1);
+      }
+
+      for (let i = this.shieldArcs.length - 1; i >= 0; i--) {
+        const a = this.shieldArcs[i];
+        a.age += dt;
+        if (a.age >= a.duration) this.shieldArcs.splice(i, 1);
+      }
+
+      for (let i = this.counterBeams.length - 1; i >= 0; i--) {
+        const b = this.counterBeams[i];
+        b.age += dt;
+        if (b.age >= b.duration) this.counterBeams.splice(i, 1);
+      }
+
       for (let i = this.popups.length - 1; i >= 0; i--) {
         const pop = this.popups[i];
         pop.age += dt;
@@ -1983,33 +2097,106 @@
       }
     }
 
-    drawWorld(ctx) {
-      // Shockwave rings
+    /** Draw world impact effects cleanly over boxers but UNDER timing indicators. */
+    drawEffects(ctx) {
+      // Rising golden counter-attack aura pillars
+      this.counterBeams.forEach((b) => {
+        const p = b.age / b.duration;
+        const alpha = (1 - p) * 0.48;
+        const w = b.width * (0.45 + p * 0.9);
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        const g = ctx.createLinearGradient(b.x, b.y + 180, b.x, b.y - 340);
+        g.addColorStop(0, "rgba(250, 204, 21, 0)");
+        g.addColorStop(0.45, `rgba(253, 224, 71, ${alpha})`);
+        g.addColorStop(0.8, `rgba(255, 255, 255, ${alpha * 0.7})`);
+        g.addColorStop(1, "rgba(250, 204, 21, 0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(b.x - w * 0.5, b.y - 340, w, 520);
+        ctx.restore();
+      });
+
+      // Shockwave rings (smooth ease-out expansion)
       this.rings.forEach((r) => {
         const p = r.age / r.duration;
+        const ease = 1 - Math.pow(1 - p, 3);
         ctx.save();
         ctx.strokeStyle = r.color;
         ctx.globalAlpha = (1 - p) * 0.9;
-        ctx.lineWidth = 10 * (1 - p) + 2;
+        ctx.lineWidth = 10 * (1 - p) + 1.8;
         ctx.beginPath();
-        ctx.arc(r.x, r.y, r.maxRadius * (0.18 + p * 0.82), 0, Math.PI * 2);
+        ctx.arc(r.x, r.y, r.maxRadius * (0.14 + ease * 0.86), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       });
 
-      // Sparks / confetti
+      // Curved kinetic block / parry deflection shield ripples
+      this.shieldArcs.forEach((a) => {
+        const p = a.age / a.duration;
+        const ease = 1 - Math.pow(1 - p, 3);
+        const radius = 38 + ease * (a.maxRadius - 38);
+        ctx.save();
+        ctx.globalAlpha = (1 - p) * 0.92;
+        ctx.strokeStyle = a.color;
+        ctx.shadowColor = a.color;
+        ctx.shadowBlur = 18 * (1 - p);
+        ctx.lineWidth = 10 * (1 - p) + 2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, radius, -Math.PI * 0.45, Math.PI * 0.45);
+        ctx.stroke();
+        if (a.double) {
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 4 * (1 - p) + 1;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, Math.max(12, radius - 14), -Math.PI * 0.36, Math.PI * 0.36);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+
+      // Comic impact starburst flashes
+      this.starbursts.forEach((s) => {
+        const p = s.age / s.duration;
+        const ease = 1 - Math.pow(1 - p, 2);
+        const outerR = s.maxRadius * (0.28 + ease * 0.72);
+        const innerR = outerR * 0.36;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.rot + p * 0.35);
+        ctx.globalAlpha = (1 - p) * 0.92;
+        drawStar(ctx, 0, 0, s.spikes, outerR, innerR, s.color);
+        drawStar(ctx, 0, 0, s.spikes, outerR * 0.56, innerR * 0.56, s.innerColor);
+        ctx.restore();
+      });
+
+      // Sparks, confetti & velocity-aligned impact streaks
       this.particles.forEach((p) => {
         const alpha = clamp(p.life / p.maxLife, 0, 1);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * alpha), 0, Math.PI * 2);
-        ctx.fill();
+        if (p.kind === "streak") {
+          const ang = Math.atan2(p.vy, p.vx);
+          const len = p.length * (0.35 + 0.65 * alpha);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = p.size * alpha + 0.8;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - Math.cos(ang) * len, p.y - Math.sin(ang) * len);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * alpha), 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       });
+    }
 
-      // Comic floating text popups
+    /** Draw crisp floating feedback popups on top of the scene. */
+    drawPopups(ctx) {
       this.popups.forEach((pop) => {
         const t = pop.age / pop.duration;
         const alpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
@@ -2028,6 +2215,12 @@
         ctx.fillText(pop.text, 0, 0);
         ctx.restore();
       });
+    }
+
+    /** Backwards-compatible helper drawing both effects and popups. */
+    drawWorld(ctx) {
+      this.drawEffects(ctx);
+      this.drawPopups(ctx);
     }
 
     drawScreenFlash(ctx, bleedX = 0, bleedY = 0) {
@@ -2241,6 +2434,9 @@
       game.enemy.draw(ctx);
       game.player.draw(ctx);
 
+      // Impact FX drawn crisp over boxers but safely UNDER timing cues & gauges
+      game.vfx.drawEffects(ctx);
+
       // Foreground frame turnbuckle silhouettes for 3D depth
       this.drawForegroundPosts(ctx);
 
@@ -2266,16 +2462,16 @@
         }
       }
 
-      // Active timing ring cue + precision horizontal timing bar
+      // Active timing ring cue + precision horizontal timing bar (always unobstructed)
       if (game.activeCue && game.mode === "fight") {
         this.drawTimingCue(ctx, game.activeCue, game.diff, game.player, game.enemy);
         this.drawTimingBar(ctx, game.activeCue, game.diff);
       }
 
-      // World VFX & full-bleed impact screen flash
+      // Floating feedback popups & full-bleed impact screen flash
       const flashBleedX = Math.max(400, this.viewport.offsetX / this.viewport.scale + 80);
       const flashBleedY = Math.max(180, this.viewport.offsetY / this.viewport.scale + 80);
-      game.vfx.drawWorld(ctx);
+      game.vfx.drawPopups(ctx);
       game.vfx.drawScreenFlash(ctx, flashBleedX, flashBleedY);
 
       ctx.restore();
@@ -3987,9 +4183,8 @@
           this.enemy.setPose("stagger", 1.45);
           this.forceCounterNext = true; // Guarantee golden counter uppercut!
           this.score += Math.round(180 * mult);
-          this.vfx.spawnBurst(defensePos.x + 25, defensePos.y, "#fde047", 22);
-          this.vfx.spawnRing(defensePos.x + 25, defensePos.y, "#fde047", 130);
-          this.vfx.addFlash("#fde047", 0.18);
+          this.vfx.spawnBlockFX(defensePos.x + 16, defensePos.y, true);
+          this.vfx.addFlash("#fde047", 0.16);
           this.vfx.addShake(11);
           this.hitstopTimer = 0.05;
           this.vfx.spawnPopup(defensePos.x + 25, defensePos.y - 60, cue.type === "slip" ? "PERFECT SLIP!" : "PARRY!", "#fde047", 1.15);
@@ -3998,7 +4193,7 @@
           this.audio.playBlockThud();
           this.enemy.stagger = Math.min(100, this.enemy.stagger + 22);
           this.score += Math.round(90 * mult);
-          this.vfx.spawnBurst(defensePos.x + 20, defensePos.y, "#38bdf8", 10, 80, 240);
+          this.vfx.spawnBlockFX(defensePos.x + 12, defensePos.y, false);
           this.vfx.spawnPopup(defensePos.x + 20, defensePos.y - 55, cue.type === "slip" ? "SLIP!" : "BLOCKED", "#38bdf8", 0.92);
         }
       } else {
@@ -4018,13 +4213,17 @@
         const impactAnchor = getCueAnchor(cue.type, this.player, this.enemy);
         const impactX = impactAnchor.x + 10;
         const impactY = isCounter ? this.enemy.baseY - 290 : this.enemy.baseY - 265;
-        this.audio.playPunch(isCounter || (isPerfect && cue.type === "heavy") ? "crit" : cue.type === "heavy" ? "heavy" : "light");
-        this.vfx.spawnBurst(impactX, impactY, isPerfect ? "#fde047" : "#38bdf8", isCounter ? 30 : isPerfect ? 22 : 12);
-        this.vfx.spawnRing(impactX, impactY, isPerfect ? "#fde047" : "#7dd3fc", isCounter ? 165 : 110);
+        const punchTier = isCounter || (isPerfect && cue.type === "heavy") ? "crit" : cue.type === "heavy" ? "heavy" : "light";
+        this.audio.playPunch(punchTier);
+        if (isCounter) {
+          this.vfx.spawnCounterFX(impactX, impactY);
+        } else {
+          this.vfx.spawnPunchFX(impactX, impactY, punchTier, 1);
+        }
         this.vfx.addShake(isCounter ? 20 : isPerfect ? 14 : 7);
         this.vfx.addZoom(isCounter ? 0.055 : isPerfect ? 0.03 : 0.012);
         this.vfx.addRopeBounce(isCounter ? 14 : 7);
-        this.vfx.addFlash(isPerfect ? "#fde047" : "#ffffff", isCounter ? 0.32 : isPerfect ? 0.16 : 0.08);
+        this.vfx.addFlash(isPerfect ? "#fde047" : "#ffffff", isCounter ? 0.28 : isPerfect ? 0.14 : 0.07);
         this.hitstopTimer = isCounter ? 0.075 : isPerfect ? 0.045 : 0.02;
         this.renderer.exciteCrowd(isCounter ? 1.0 : isPerfect ? 0.55 : 0.25);
 
@@ -4061,15 +4260,15 @@
           this.player.hitFlash = 0.08;
           this.player.triggerBlockImpact(1.0);
           this.audio.playBlockThud();
-          this.vfx.spawnBurst(hitX, hitY, "#38bdf8", 12, 80, 240);
+          this.vfx.spawnBlockFX(hitX - 4, hitY, false);
           this.vfx.addShake(7);
           this.vfx.spawnPopup(hitX, hitY - 70, `GUARDED -${incomingDmg}`, "#7dd3fc", 0.96);
           if (this.player.hp <= 0) this.player.setPose("ko", 99);
         } else {
           this.player.takeDamage(incomingDmg);
           this.audio.playPunch(strikePose === "uppercut" || strikePose === "hook" ? "crit" : "heavy");
-          this.vfx.spawnBurst(hitX, hitY, "#f43f5e", strikePose === "uppercut" ? 24 : 18);
-          this.vfx.addFlash("#f43f5e", 0.28);
+          this.vfx.spawnPunchFX(hitX, hitY, strikePose === "uppercut" || strikePose === "hook" ? "crit" : "heavy", -1);
+          this.vfx.addFlash("#f43f5e", 0.26);
           this.vfx.addShake(strikePose === "uppercut" ? 19 : 15);
           this.vfx.addRopeBounce(strikePose === "uppercut" ? 12 : 9);
           this.vfx.spawnPopup(hitX, hitY - 70, `-${incomingDmg}`, "#fb7185", 1.12);
