@@ -1951,9 +1951,26 @@
       // Subtle warm atmospheric arena vignette
       this.drawVignette(ctx);
 
-      // Active timing ring cue (drawn crisp above fighters, dynamically anchored!)
+      // Pre-attack danger edge pulse & incoming attack vector warning
+      if (game.mode === "fight") {
+        if (game.activeCue && game.activeCue.enemyAttack) {
+          this.drawAttackWarning(ctx, game.activeCue, game.diff, game.player, game.enemy);
+        } else if (
+          !game.activeCue &&
+          !game.forceCounterNext &&
+          game.enemy.pose !== "stagger" &&
+          game.enemyAttackTimer <= 0.45 &&
+          game.nextCueTimer <= 0.45 &&
+          game.enemyAttacksInRow < game.diff.maxConsecutiveAttacks
+        ) {
+          this.drawPreAttackGlint(ctx, game.enemy);
+        }
+      }
+
+      // Active timing ring cue + precision horizontal timing bar
       if (game.activeCue && game.mode === "fight") {
         this.drawTimingCue(ctx, game.activeCue, game.diff, game.player, game.enemy);
+        this.drawTimingBar(ctx, game.activeCue, game.diff);
       }
 
       // World VFX & impact screen flash
@@ -2670,6 +2687,144 @@
       ctx.fillRect(x - 25, topY + height - 10, 50, 2.5);
     }
 
+    /** Subtle pre-attack glint right before the opponent launches a scheduled strike. */
+    drawPreAttackGlint(ctx, enemy) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 28);
+      const gx = enemy.baseX;
+      const gy = enemy.baseY - 332;
+      ctx.save();
+      ctx.globalAlpha = 0.55 + pulse * 0.4;
+      drawStar(ctx, gx, gy, 4, 15 + pulse * 5, 5, "#fde047");
+      ctx.fillStyle = "#f43f5e";
+      ctx.font = "900 18px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("!", gx, gy + 1);
+      ctx.restore();
+    }
+
+    /**
+     * Clear visual warning before opponent attacks:
+     * 1) Pulsing danger edge vignette
+     * 2) Animated incoming trajectory arc with marching chevrons
+     * 3) High-contrast pulsing warning triangle badge above the rival
+     */
+    drawAttackWarning(ctx, cue, diff, player, enemy) {
+      const atk = cue.enemyAttack;
+      const progress = clamp(cue.progress, 0, 1.25);
+      const delta = Math.abs(cue.elapsed - cue.duration);
+      const inPerfect = delta <= diff.perfectWindow;
+      const inGood = delta <= diff.goodWindow;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 22);
+      const bleedX = Math.max(400, this.viewport.offsetX / this.viewport.scale + 80);
+      const bleedY = Math.max(180, this.viewport.offsetY / this.viewport.scale + 80);
+
+      // 1) Peripheral danger vignette intensifying right before impact
+      const edgeIntensity = clamp(0.14 + progress * 0.24 + (inPerfect ? 0.16 : 0), 0.12, 0.46);
+      ctx.save();
+      const edgeGrad = ctx.createRadialGradient(640, 360, 290, 640, 360, 820);
+      edgeGrad.addColorStop(0, "rgba(0,0,0,0)");
+      edgeGrad.addColorStop(
+        1,
+        inPerfect
+          ? `rgba(250, 204, 21, ${edgeIntensity})`
+          : `rgba(244, 63, 94, ${edgeIntensity})`
+      );
+      ctx.fillStyle = edgeGrad;
+      ctx.fillRect(-bleedX, -bleedY, VIRTUAL_W + bleedX * 2, VIRTUAL_H + bleedY * 2);
+      ctx.restore();
+
+      // 2) Animated incoming attack trajectory path (opponent -> player)
+      const startX = enemy.baseX - 42;
+      const endX = player.baseX + 58;
+      let startY = enemy.baseY - 220;
+      let ctrlX = (startX + endX) * 0.5;
+      let ctrlY = startY - 12;
+      let endY = player.baseY - 240;
+
+      if (atk.key === "power_hook") {
+        startY = enemy.baseY - 235;
+        ctrlY = enemy.baseY - 335; // High sweeping haymaker arc
+        endY = player.baseY - 255;
+      } else if (atk.key === "sky_uppercut") {
+        startY = enemy.baseY - 135;
+        ctrlY = enemy.baseY - 120; // Low rising uppercut scoop
+        endY = player.baseY - 270;
+      }
+
+      const pathColor = inPerfect ? "#fde047" : inGood ? "#4ade80" : atk.color;
+      ctx.save();
+      ctx.strokeStyle = pathColor;
+      ctx.lineWidth = inPerfect ? 6 : 4;
+      ctx.globalAlpha = 0.4 + progress * 0.45;
+      ctx.setLineDash([12, 10]);
+      ctx.lineDashOffset = this.time * 95; // Flows right toward the player
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Moving danger orb traveling along the path as progress goes 0 -> 1
+      const t = clamp(progress, 0, 1);
+      const inv = 1 - t;
+      const orbX = inv * inv * startX + 2 * inv * t * ctrlX + t * t * endX;
+      const orbY = inv * inv * startY + 2 * inv * t * ctrlY + t * t * endY;
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = inPerfect ? "#ffffff" : pathColor;
+      ctx.shadowColor = pathColor;
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, inPerfect ? 12 : 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 3) Pulsing exclamation warning badge above the rival's head
+      const bx = enemy.baseX;
+      const by = enemy.baseY - 356 - pulse * 5;
+      ctx.save();
+      ctx.translate(bx, by);
+      const s = inPerfect ? 1.18 : 1 + pulse * 0.08;
+      ctx.scale(s, s);
+
+      // Triangle danger sign
+      ctx.fillStyle = inPerfect ? "#fde047" : atk.color;
+      ctx.strokeStyle = "rgba(8, 12, 22, 0.92)";
+      ctx.lineWidth = 4;
+      ctx.shadowColor = inPerfect ? "#fde047" : atk.color;
+      ctx.shadowBlur = 20;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(24, 16);
+      ctx.lineTo(-24, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#0b0f19";
+      ctx.font = "900 22px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("!", 0, 2);
+
+      // Compact incoming attack pill label below triangle
+      const pillText = `${atk.label}  ${ACTION_META[cue.type].label}`;
+      ctx.font = "800 12px ui-monospace, Menlo, monospace";
+      const pillW = Math.max(106, ctx.measureText(pillText).width + 18);
+      ctx.fillStyle = "rgba(8, 12, 24, 0.88)";
+      ctx.strokeStyle = inPerfect ? "#fde047" : atk.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      roundRectPath(ctx, -pillW * 0.5, 22, pillW, 20, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = inPerfect ? "#fde047" : "#f8fafc";
+      ctx.fillText(pillText, 0, 32.5);
+      ctx.restore();
+    }
+
     drawTimingCue(ctx, cue, diff, player, enemy) {
       const meta = ACTION_META[cue.type];
       const anchor = getCueAnchor(cue.type, player, enemy);
@@ -2681,20 +2836,40 @@
       const delta = Math.abs(cue.elapsed - cue.duration);
       const inPerfect = delta <= diff.perfectWindow;
       const inGood = delta <= diff.goodWindow;
+      const sweetColor = inPerfect ? "#fde047" : inGood ? "#4ade80" : meta.color;
 
       ctx.save();
 
+      // Dashed GOOD window outer guide ring so player sees the timing zone clearly
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.35)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.arc(x, y, targetR + 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
       // Subtle dark backing disc
-      ctx.fillStyle = "rgba(6, 9, 18, 0.56)";
+      ctx.fillStyle = "rgba(6, 9, 18, 0.64)";
       ctx.beginPath();
       ctx.arc(x, y, targetR, 0, Math.PI * 2);
       ctx.fill();
 
+      // Radial fill countdown arc hugging the target disc
+      const fillProg = clamp(cue.progress, 0, 1);
+      ctx.strokeStyle = sweetColor;
+      ctx.globalAlpha = 0.38;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(x, y, targetR - 5, -Math.PI * 0.5, -Math.PI * 0.5 + fillProg * Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
       // Target sweet-spot ring
-      ctx.strokeStyle = inPerfect ? "#fde047" : inGood ? "#4ade80" : meta.color;
-      ctx.lineWidth = inPerfect ? 8 : 5;
-      ctx.shadowColor = inPerfect ? "#fde047" : meta.color;
-      ctx.shadowBlur = inPerfect ? 26 : 12;
+      ctx.strokeStyle = sweetColor;
+      ctx.lineWidth = inPerfect ? 8.5 : 5.5;
+      ctx.shadowColor = sweetColor;
+      ctx.shadowBlur = inPerfect ? 28 : 12;
       ctx.beginPath();
       ctx.arc(x, y, targetR, 0, Math.PI * 2);
       ctx.stroke();
@@ -2703,25 +2878,118 @@
       if (outerR > 12) {
         ctx.shadowBlur = 0;
         ctx.strokeStyle = inPerfect ? "#ffffff" : meta.color;
-        ctx.globalAlpha = clamp(0.35 + cue.progress * 0.65, 0.35, 1);
+        ctx.globalAlpha = clamp(0.38 + cue.progress * 0.62, 0.38, 1);
         ctx.lineWidth = inPerfect ? 7 : 5;
         ctx.beginPath();
         ctx.arc(x, y, Math.max(8, outerR), 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Label inside ring
+      // Action / NOW! label inside ring
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = inPerfect ? "#fde047" : "#ffffff";
       ctx.font = "900 18px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(meta.label, x, y - 6);
+      ctx.fillText(inPerfect ? "NOW!" : meta.label, x, y - 7);
 
-      ctx.fillStyle = meta.color;
+      ctx.fillStyle = inPerfect ? "#ffffff" : meta.color;
       ctx.font = "800 14px ui-monospace, Menlo, monospace";
       ctx.fillText(meta.keyHint, x, y + 16);
+
+      ctx.restore();
+    }
+
+    /**
+     * Precision horizontal timing indicator on the front apron showing exact GOOD / PERFECT
+     * hit windows synchronized to the real input-grading thresholds.
+     */
+    drawTimingBar(ctx, cue, diff) {
+      const meta = ACTION_META[cue.type];
+      const barW = 460;
+      const barH = 18;
+      const barX = (VIRTUAL_W - barW) * 0.5;
+      const barY = 668;
+      const totalSpan = cue.duration + diff.goodWindow;
+      const sweetRatio = cue.duration / totalSpan;
+      const goodHalfW = (diff.goodWindow / totalSpan) * barW;
+      const perfHalfW = (diff.perfectWindow / totalSpan) * barW;
+      const sweetX = barX + sweetRatio * barW;
+
+      const delta = Math.abs(cue.elapsed - cue.duration);
+      const inPerfect = delta <= diff.perfectWindow;
+      const inGood = delta <= diff.goodWindow;
+      const markerRatio = clamp(cue.elapsed / totalSpan, 0, 1);
+      const markerX = barX + markerRatio * barW;
+
+      ctx.save();
+
+      // Bar container backing
+      ctx.fillStyle = "rgba(6, 10, 20, 0.88)";
+      ctx.strokeStyle = inPerfect ? "#fde047" : cue.enemyAttack ? cue.enemyAttack.color : "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      roundRectPath(ctx, barX - 6, barY - 5, barW + 12, barH + 10, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // Clip interior bar zones cleanly
+      ctx.save();
+      ctx.beginPath();
+      roundRectPath(ctx, barX, barY, barW, barH, 9);
+      ctx.clip();
+
+      // Base dark track
+      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.fillRect(barX, barY, barW, barH);
+
+      // GOOD zone (emerald)
+      ctx.fillStyle = "rgba(74, 222, 128, 0.45)";
+      ctx.fillRect(sweetX - goodHalfW, barY, goodHalfW * 2, barH);
+
+      // PERFECT zone (gold)
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(sweetX - perfHalfW, barY, perfHalfW * 2, barH);
+
+      // Elapsed progress fill behind marker
+      ctx.fillStyle = inPerfect
+        ? "rgba(253, 224, 71, 0.45)"
+        : cue.enemyAttack
+          ? "rgba(244, 63, 94, 0.35)"
+          : "rgba(56, 189, 248, 0.32)";
+      ctx.fillRect(barX, barY, markerX - barX, barH);
+
+      ctx.restore();
+
+      // Exact center strike target tick
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sweetX, barY - 4);
+      ctx.lineTo(sweetX, barY + barH + 4);
+      ctx.stroke();
+
+      // Racing timing needle
+      ctx.fillStyle = inPerfect ? "#fde047" : inGood ? "#4ade80" : "#ffffff";
+      ctx.shadowColor = inPerfect ? "#fde047" : "#ffffff";
+      ctx.shadowBlur = inPerfect ? 18 : 8;
+      ctx.beginPath();
+      roundRectPath(ctx, markerX - 5, barY - 7, 10, barH + 14, 5);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Crisp prompt label directly above the timing bar
+      const tagText = inPerfect
+        ? `NOW!  ${meta.label} [${meta.keyHint}]`
+        : cue.enemyAttack
+          ? `WARNING: ${cue.enemyAttack.label}  →  ${meta.label} [${meta.keyHint}]`
+          : `${meta.label} [${meta.keyHint}]`;
+      ctx.font = "900 13px ui-monospace, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = inPerfect ? "#fde047" : cue.enemyAttack ? "#fb7185" : meta.color;
+      ctx.fillText(tagText, VIRTUAL_W * 0.5, barY - 10);
 
       ctx.restore();
     }
@@ -3129,7 +3397,6 @@
       if (enemyAttack) {
         this.enemy.setPose(enemyAttack.windupPose, dur + 0.14);
         this.audio.playWhoosh(enemyAttack.whooshPitch);
-        this.vfx.spawnPopup(this.enemy.baseX, this.enemy.baseY - 340, enemyAttack.label, enemyAttack.color, 0.85);
       } else {
         this.audio.playWhoosh(1.25);
       }
