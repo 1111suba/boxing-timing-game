@@ -519,6 +519,25 @@ body[data-phase="warning"] .hud-timer {
   border-color: var(--gold);
 }
 
+#btn-pause .icon-resume { display: none; }
+#btn-pause.is-paused {
+  color: #1c1002;
+  background: linear-gradient(180deg, #fde047, #f59e0b);
+  border-color: #fef08a;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+}
+#btn-pause.is-paused .icon-pause { display: none; }
+#btn-pause.is-paused .icon-resume { display: block; }
+#btn-pause:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+#btn-pause:disabled:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+}
+
 #btn-mute {
   color: #86efac;
   border-color: rgba(74, 222, 128, 0.45);
@@ -1022,6 +1041,21 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.pause-snapshot {
+  margin: -2px 0 16px;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  letter-spacing: 0.04em;
+}
+
+.pause-hint {
+  margin: 12px 0 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
 }
 
 /* Instructions Card */

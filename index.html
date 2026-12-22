@@ -59,10 +59,13 @@
           <button id="btn-help" class="hud-icon-btn" type="button" title="How to Play (H)" aria-label="How to play">
             <span aria-hidden="true">?</span>
           </button>
-          <button id="btn-pause" class="hud-icon-btn" type="button" title="Pause (P / Esc)" aria-label="Pause game">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+          <button id="btn-pause" class="hud-icon-btn" type="button" title="Pause (P / Esc)" aria-label="Pause game" aria-pressed="false" disabled>
+            <svg class="icon-pause" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
               <rect x="6" y="4" width="4" height="16" rx="1"></rect>
               <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+            </svg>
+            <svg class="icon-resume" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+              <polygon points="7 4 20 12 7 20 7 4"></polygon>
             </svg>
           </button>
           <button id="btn-mute" class="hud-icon-btn" type="button" title="Mute / Unmute (M)" aria-label="Mute sound" aria-pressed="false">
@@ -294,6 +297,7 @@
         <div class="modal-card pause-card">
           <div class="modal-badge badge-pause">TIME OUT</div>
           <h2>Paused</h2>
+          <p id="pause-snapshot" class="pause-snapshot">Round 1 / 3 · 01:30 · Score 0</p>
           <div class="modal-actions">
             <button id="btn-resume" class="cta-btn" type="button">
               <span class="cta-shine" aria-hidden="true"></span>
@@ -302,6 +306,7 @@
             <button id="btn-restart-pause" class="ghost-btn" type="button">Restart Bout</button>
             <button id="btn-quit-title" class="ghost-btn" type="button">Main Menu</button>
           </div>
+          <p class="pause-hint">Press <kbd>P</kbd>, <kbd>Esc</kbd>, or <kbd>Space</kbd> to resume</p>
         </div>
       </section>
 

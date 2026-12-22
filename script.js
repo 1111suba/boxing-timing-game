@@ -3868,6 +3868,7 @@
       this.gameoverTimeout = null;
       this.instructionsOpen = false;
       this.instructionsReturnMode = "title";
+      this.pauseReturnMode = "fight";
       this.lastFrameTime = performance.now();
 
       this.dom = this.cacheDom();
@@ -3922,6 +3923,7 @@
         btnResume: document.getElementById("btn-resume"),
         btnRestartPause: document.getElementById("btn-restart-pause"),
         btnQuitTitle: document.getElementById("btn-quit-title"),
+        pauseSnapshot: document.getElementById("pause-snapshot"),
         resultBadge: document.getElementById("result-badge"),
         resultHeading: document.getElementById("result-heading"),
         resultSubtitle: document.getElementById("result-subtitle"),
@@ -4029,7 +4031,7 @@
             this.closeInstructions();
             return;
           }
-          if (this.mode === "fight" || this.mode === "pause") {
+          if (this.mode === "fight" || this.mode === "intro" || this.mode === "rest" || this.mode === "pause") {
             e.preventDefault();
             this.togglePause();
           }
@@ -4039,6 +4041,11 @@
           if (this.instructionsOpen) {
             e.preventDefault();
             this.closeInstructions();
+            return;
+          }
+          if (this.mode === "pause") {
+            e.preventDefault();
+            this.resumeGame();
             return;
           }
           if (this.mode === "title" || this.mode === "gameover") {
@@ -4102,6 +4109,13 @@
         this.heldBlockKeys.clear();
         this.player.guardActive = false;
       });
+
+      // Auto-pause active fight when switching browser tabs so player never loses unfairly
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && !this.instructionsOpen && (this.mode === "fight" || this.mode === "intro")) {
+          this.pauseGame();
+        }
+      });
     }
 
     pulseButton(btn) {
@@ -4129,7 +4143,10 @@
       if (this.instructionsOpen) return;
       this.instructionsOpen = true;
       this.instructionsReturnMode = this.mode;
-      if (this.mode === "fight") {
+      if (this.mode === "fight" || this.mode === "intro") {
+        this.heldBlockKeys?.clear();
+        this.player.guardActive = false;
+        this.pauseReturnMode = this.mode;
         this.mode = "pause";
         this.updateHUD();
       }
@@ -4140,13 +4157,14 @@
       if (!this.instructionsOpen) return;
       this.instructionsOpen = false;
       const prev = this.instructionsReturnMode;
-      if (prev === "fight") {
-        this.mode = "fight";
+      if (prev === "fight" || prev === "intro") {
+        this.mode = prev;
         this.lastFrameTime = performance.now();
         this.showOverlay("none");
         this.updateHUD();
       } else if (prev === "title" || prev === "rest" || prev === "pause" || prev === "gameover") {
         this.showOverlay(prev);
+        this.updateHUD();
       } else {
         this.showOverlay("none");
       }
@@ -4236,22 +4254,40 @@
       this.updateHUD();
     }
 
+    pauseGame() {
+      if (this.mode !== "fight" && this.mode !== "intro" && this.mode !== "rest") return;
+      this.pauseReturnMode = this.mode;
+      this.mode = "pause";
+      this.heldBlockKeys?.clear();
+      this.player.guardActive = false;
+      if (this.dom.pauseSnapshot) {
+        const timerStr = formatMMSS(this.pauseReturnMode === "rest" ? this.restTimeLeft : this.roundTimeLeft);
+        this.dom.pauseSnapshot.textContent = `Round ${this.round} / ${this.diff.rounds}  ·  ${timerStr}  ·  Score ${this.score}`;
+      }
+      this.audio.playPause(true);
+      this.showOverlay("pause");
+      this.updateHUD();
+    }
+
+    resumeGame() {
+      if (this.mode !== "pause") return;
+      const target = this.pauseReturnMode || "fight";
+      this.mode = target;
+      this.lastFrameTime = performance.now();
+      this.audio.playPause(false);
+      this.showOverlay(target === "rest" ? "rest" : "none");
+      this.updateHUD();
+    }
+
     togglePause() {
       if (this.instructionsOpen) {
         this.closeInstructions();
         return;
       }
-      if (this.mode === "fight") {
-        this.mode = "pause";
-        this.audio.playPause(true);
-        this.showOverlay("pause");
-        this.updateHUD();
-      } else if (this.mode === "pause") {
-        this.mode = "fight";
-        this.audio.playPause(false);
-        this.showOverlay("none");
-        this.lastFrameTime = performance.now();
-        this.updateHUD();
+      if (this.mode === "pause") {
+        this.resumeGame();
+      } else if (this.mode === "fight" || this.mode === "intro" || this.mode === "rest") {
+        this.pauseGame();
       }
     }
 
@@ -4272,6 +4308,8 @@
       this.forceCounterNext = false;
       this.hitstopTimer = 0;
       this.activeCue = null;
+      this.pauseReturnMode = "fight";
+      this.heldBlockKeys?.clear();
       this.vfx.reset();
       this.player.reset(100);
       this.enemy.applyAppearance({ ...this.diff.enemyColors }, this.diff.enemyScaleX, this.diff.enemyScaleY);
@@ -4647,6 +4685,15 @@
       this.dom.comboBadge.classList.toggle("hot", this.combo >= 3);
 
       this.dom.hudRound.textContent = `R${this.round} / ${this.diff.rounds}`;
+      if (this.dom.btnPause) {
+        const canPause = this.mode === "fight" || this.mode === "intro" || this.mode === "rest" || this.mode === "pause";
+        const isPaused = this.mode === "pause";
+        this.dom.btnPause.disabled = !canPause;
+        this.dom.btnPause.classList.toggle("is-paused", isPaused);
+        this.dom.btnPause.setAttribute("aria-pressed", String(isPaused));
+        this.dom.btnPause.setAttribute("aria-label", isPaused ? "Resume game" : "Pause game");
+        this.dom.btnPause.title = isPaused ? "Resume (P / Esc / Space)" : "Pause (P / Esc)";
+      }
       if (this.dom.hudRoundDots) {
         let dotsHtml = "";
         for (let i = 1; i <= this.diff.rounds; i++) {
