@@ -140,7 +140,8 @@
           <div class="key-legend" aria-label="Controls">
             <span><kbd>A</kbd>/<kbd>J</kbd> Jab</span>
             <span><kbd>D</kbd>/<kbd>K</kbd> Heavy</span>
-            <span><kbd>S</kbd>/<kbd>L</kbd> Block</span>
+            <span><kbd>S</kbd>/<kbd>L</kbd>/<kbd>Shift</kbd> Block</span>
+            <span><kbd>Space</kbd>/<kbd>E</kbd>/<kbd>U</kbd> Counter</span>
             <span><kbd>W</kbd>/<kbd>I</kbd> Slip</span>
           </div>
         </div>
@@ -167,12 +168,17 @@
             <div class="inst-row inst-heavy">
               <span class="inst-tag">HEAVY</span>
               <span class="inst-keys"><kbd>D</kbd> <kbd>K</kbd> <kbd>→</kbd></span>
-              <span class="inst-desc">Power shot &amp; Counter Uppercut</span>
+              <span class="inst-desc">Heavy power shot</span>
+            </div>
+            <div class="inst-row inst-counter">
+              <span class="inst-tag">COUNTER</span>
+              <span class="inst-keys"><kbd>Space</kbd> <kbd>E</kbd> <kbd>U</kbd></span>
+              <span class="inst-desc">Golden Counter Uppercut (after Parry/Slip)</span>
             </div>
             <div class="inst-row inst-block">
               <span class="inst-tag">BLOCK</span>
-              <span class="inst-keys"><kbd>S</kbd> <kbd>L</kbd> <kbd>↓</kbd></span>
-              <span class="inst-desc">Stop incoming <strong>JAB!</strong></span>
+              <span class="inst-keys"><kbd>S</kbd> <kbd>L</kbd> <kbd>↓</kbd> <kbd>Shift</kbd></span>
+              <span class="inst-desc">Tap to parry <strong>JAB!</strong> · Hold to guard (−50% dmg)</span>
             </div>
             <div class="inst-row inst-slip">
               <span class="inst-tag">SLIP</span>
@@ -279,12 +285,12 @@
       <button id="act-heavy" class="action-btn act-heavy" type="button" data-action="heavy">
         <span class="act-icon" aria-hidden="true">💥</span>
         <span class="act-name">HEAVY</span>
-        <span class="act-key">D / K</span>
+        <span class="act-key">D / K • Space</span>
       </button>
       <button id="act-block" class="action-btn act-block" type="button" data-action="block">
         <span class="act-icon" aria-hidden="true">🛡️</span>
         <span class="act-name">BLOCK</span>
-        <span class="act-key">S / L</span>
+        <span class="act-key">S / L / Shift</span>
       </button>
       <button id="act-slip" class="action-btn act-slip" type="button" data-action="slip">
         <span class="act-icon" aria-hidden="true">↩️</span>

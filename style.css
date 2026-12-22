@@ -772,6 +772,7 @@ kbd {
 
 .inst-jab { --row-accent: #38bdf8; }
 .inst-heavy { --row-accent: #facc15; }
+.inst-counter { --row-accent: #fde047; }
 .inst-block { --row-accent: #f43f5e; }
 .inst-slip { --row-accent: #a78bfa; }
 

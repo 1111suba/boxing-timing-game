@@ -219,7 +219,7 @@
   const ACTION_META = {
     jab: { label: "JAB", color: "#38bdf8", keyHint: "A/J", x: 750, y: 315 },
     heavy: { label: "HEAVY", color: "#facc15", keyHint: "D/K", x: 760, y: 350 },
-    counter: { label: "UPPERCUT!", color: "#fde047", keyHint: "D/K", x: 745, y: 310 },
+    counter: { label: "UPPERCUT!", color: "#fde047", keyHint: "SPACE/E", x: 745, y: 310 },
     block: { label: "BLOCK", color: "#f43f5e", keyHint: "S/L", x: 525, y: 325 },
     slip: { label: "SLIP", color: "#a78bfa", keyHint: "W/I", x: 515, y: 290 },
   };
@@ -633,11 +633,23 @@
         return;
       }
 
+      // Hold-to-block keeps high guard raised steadily while idle
+      if (this.guardActive && this.pose === "idle") {
+        this.pose = "block";
+        this.poseDuration = 0.28;
+        this.poseTimer = 0.14;
+      }
+
       if (this.pose !== "idle" && this.pose !== "victory" && this.pose !== "stagger") {
-        this.poseTimer -= dt;
-        if (this.poseTimer <= 0) {
-          this.pose = "idle";
-          this.poseTimer = 0;
+        if (this.guardActive && this.pose === "block") {
+          this.poseDuration = 0.28;
+          this.poseTimer = 0.14;
+        } else {
+          this.poseTimer -= dt;
+          if (this.poseTimer <= 0) {
+            this.pose = "idle";
+            this.poseTimer = 0;
+          }
         }
       } else if (this.pose === "stagger") {
         this.poseTimer -= dt;
@@ -3194,6 +3206,9 @@
         });
       });
 
+      // Track held block keys so holding S / L / ArrowDown / Shift raises a live guard
+      this.heldBlockKeys = new Set();
+
       // Keyboard controls
       document.addEventListener("keydown", (e) => {
         if (e.repeat) return;
@@ -3240,6 +3255,13 @@
             this.beginRound(this.round + 1);
             return;
           }
+          // During active fight, Space launches a Counter Uppercut!
+          if (e.code === "Space" && this.mode === "fight") {
+            e.preventDefault();
+            this.pulseButton(this.dom.actionBtns.heavy);
+            this.handleAction("counter");
+            return;
+          }
         }
 
         const keyMap = {
@@ -3252,16 +3274,37 @@
           s: "block",
           l: "block",
           arrowdown: "block",
+          shift: "block",
           w: "slip",
           i: "slip",
           arrowup: "slip",
+          e: "counter",
+          u: "counter",
         };
         if (keyMap[k]) {
           e.preventDefault();
           const action = keyMap[k];
-          this.pulseButton(this.dom.actionBtns[action]);
+          if (action === "block" && this.mode === "fight") {
+            this.heldBlockKeys.add(k);
+            this.player.guardActive = true;
+          }
+          const btnKey = action === "counter" ? "heavy" : action;
+          this.pulseButton(this.dom.actionBtns[btnKey]);
           this.handleAction(action);
         }
+      });
+
+      document.addEventListener("keyup", (e) => {
+        const k = e.key.toLowerCase();
+        if (this.heldBlockKeys.has(k)) {
+          this.heldBlockKeys.delete(k);
+          this.player.guardActive = this.heldBlockKeys.size > 0;
+        }
+      });
+
+      window.addEventListener("blur", () => {
+        this.heldBlockKeys.clear();
+        this.player.guardActive = false;
       });
     }
 
@@ -3502,17 +3545,19 @@
       if (!cue) {
         if (this.player.stamina >= 8) {
           this.player.stamina = Math.max(0, this.player.stamina - 6);
-          this.player.setPose(action, 0.22);
-          this.audio.playWhoosh(action === "heavy" ? 0.85 : 1.15);
+          const pose = action === "counter" ? "uppercut" : action;
+          this.player.setPose(pose, pose === "uppercut" ? 0.34 : 0.22);
+          this.audio.playWhoosh(action === "heavy" || action === "counter" ? 0.85 : 1.15);
         }
         return;
       }
 
       const expectedBtn = cue.type === "counter" ? "heavy" : cue.type;
+      const isCounterInput = cue.type === "counter" && (action === "counter" || action === "heavy");
       const delta = Math.abs(cue.elapsed - cue.duration);
 
-      if (action !== expectedBtn) {
-        this.player.setPose(action, 0.22);
+      if (!isCounterInput && action !== expectedBtn) {
+        this.player.setPose(action === "counter" ? "uppercut" : action, 0.22);
         this.resolveMiss(cue, "WRONG!");
         return;
       }
@@ -3522,7 +3567,7 @@
       } else if (delta <= this.diff.goodWindow) {
         this.resolveHit(cue, "good");
       } else {
-        this.player.setPose(action, 0.22);
+        this.player.setPose(action === "counter" ? "uppercut" : action, 0.22);
         this.resolveMiss(cue, cue.elapsed < cue.duration ? "EARLY!" : "LATE!");
       }
     }
@@ -3612,19 +3657,31 @@
       this.combo = 0;
 
       if (isDefense) {
-        // Enemy lands their specific attack!
+        // Enemy lands their specific attack (holding block mitigates 50% damage on blockable jabs!)
         const hitX = this.player.baseX + 45;
         const hitY = this.player.baseY - 265;
         const strikePose = cue.enemyAttack ? cue.enemyAttack.strikePose : "heavy";
-        const incomingDmg = Math.round(this.diff.enemyDamage * (cue.enemyAttack ? cue.enemyAttack.damageScale : 1));
+        const baseDmg = Math.round(this.diff.enemyDamage * (cue.enemyAttack ? cue.enemyAttack.damageScale : 1));
+        const guardedHit = cue.type === "block" && this.player.isBlocking();
+        const incomingDmg = guardedHit ? Math.max(1, Math.round(baseDmg * 0.5)) : baseDmg;
         this.enemy.setPose(strikePose, strikePose === "uppercut" ? 0.38 : 0.3);
-        this.player.takeDamage(incomingDmg);
-        this.audio.playPunch(strikePose === "uppercut" || strikePose === "hook" ? "crit" : "heavy");
-        this.vfx.spawnBurst(hitX, hitY, "#f43f5e", strikePose === "uppercut" ? 24 : 18);
-        this.vfx.addFlash("#f43f5e", 0.28);
-        this.vfx.addShake(strikePose === "uppercut" ? 19 : 15);
-        this.vfx.addRopeBounce(strikePose === "uppercut" ? 12 : 9);
-        this.vfx.spawnPopup(hitX, hitY - 70, `-${incomingDmg}`, "#fb7185", 1.12);
+        if (guardedHit) {
+          this.player.hp = Math.max(0, this.player.hp - incomingDmg);
+          this.player.hitFlash = 0.08;
+          this.audio.playBlockThud();
+          this.vfx.spawnBurst(hitX, hitY, "#38bdf8", 12, 80, 240);
+          this.vfx.addShake(7);
+          this.vfx.spawnPopup(hitX, hitY - 70, `GUARDED -${incomingDmg}`, "#7dd3fc", 0.96);
+          if (this.player.hp <= 0) this.player.setPose("ko", 99);
+        } else {
+          this.player.takeDamage(incomingDmg);
+          this.audio.playPunch(strikePose === "uppercut" || strikePose === "hook" ? "crit" : "heavy");
+          this.vfx.spawnBurst(hitX, hitY, "#f43f5e", strikePose === "uppercut" ? 24 : 18);
+          this.vfx.addFlash("#f43f5e", 0.28);
+          this.vfx.addShake(strikePose === "uppercut" ? 19 : 15);
+          this.vfx.addRopeBounce(strikePose === "uppercut" ? 12 : 9);
+          this.vfx.spawnPopup(hitX, hitY - 70, `-${incomingDmg}`, "#fb7185", 1.12);
+        }
         this.renderer.exciteCrowd(0.45);
       } else {
         this.audio.playBlockThud();
