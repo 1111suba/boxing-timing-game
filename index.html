@@ -56,6 +56,12 @@
           </div>
         </div>
         <div class="hud-mini-actions">
+          <button id="btn-settings" class="hud-icon-btn" type="button" title="Settings (O)" aria-label="Open settings">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
           <button id="btn-help" class="hud-icon-btn" type="button" title="How to Play (H)" aria-label="How to play">
             <span aria-hidden="true">?</span>
           </button>
@@ -193,6 +199,10 @@
             <button id="btn-how-to-play" class="ghost-btn title-help-btn" type="button">
               HOW TO PLAY
             </button>
+
+            <button id="btn-menu-settings" class="ghost-btn title-settings-btn" type="button">
+              SETTINGS
+            </button>
           </div>
 
           <div class="best-score-badge">
@@ -207,6 +217,86 @@
             <span><kbd>S</kbd>/<kbd>L</kbd>/<kbd>Shift</kbd> Block</span>
             <span><kbd>Space</kbd>/<kbd>E</kbd>/<kbd>U</kbd> Counter</span>
             <span><kbd>W</kbd>/<kbd>I</kbd> Slip</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SETTINGS MENU OVERLAY -->
+      <section id="overlay-settings" class="overlay" aria-label="Game settings">
+        <div class="modal-card settings-card">
+          <div class="modal-badge badge-settings">SETTINGS</div>
+          <h2>Audio &amp; Controls</h2>
+
+          <div class="settings-section">
+            <div class="settings-section-title">SOUND &amp; MUSIC</div>
+
+            <div class="setting-line">
+              <label for="set-sfx-vol">Sound Effects <strong id="set-sfx-val">80%</strong></label>
+              <div class="slider-wrap">
+                <input id="set-sfx-vol" type="range" min="0" max="100" value="80" />
+                <button id="btn-test-sfx" class="mini-pill-btn" type="button">Test</button>
+              </div>
+            </div>
+
+            <div class="setting-line setting-toggle-line">
+              <label for="set-music-on">Arcade Fight Music</label>
+              <input id="set-music-on" class="arcade-switch" type="checkbox" checked />
+            </div>
+
+            <div class="setting-line">
+              <label for="set-music-vol">Music Volume <strong id="set-music-val">45%</strong></label>
+              <div class="slider-wrap">
+                <input id="set-music-vol" type="range" min="0" max="100" value="45" />
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-title">CONTROL OPTIONS</div>
+
+            <div class="scheme-row" role="group" aria-label="Control scheme">
+              <button class="scheme-btn active" type="button" data-scheme="classic">WASD / IJKL</button>
+              <button class="scheme-btn" type="button" data-scheme="arrows">Arrows + Shift</button>
+              <button class="scheme-btn" type="button" data-scheme="custom">Custom</button>
+            </div>
+
+            <div class="rebind-grid">
+              <div class="rebind-row">
+                <span class="rebind-lbl c-jab">JAB</span>
+                <button id="bind-jab" class="rebind-btn" type="button" data-rebind="jab">A</button>
+              </div>
+              <div class="rebind-row">
+                <span class="rebind-lbl c-heavy">HEAVY</span>
+                <button id="bind-heavy" class="rebind-btn" type="button" data-rebind="heavy">D</button>
+              </div>
+              <div class="rebind-row">
+                <span class="rebind-lbl c-block">BLOCK</span>
+                <button id="bind-block" class="rebind-btn" type="button" data-rebind="block">S</button>
+              </div>
+              <div class="rebind-row">
+                <span class="rebind-lbl c-slip">SLIP</span>
+                <button id="bind-slip" class="rebind-btn" type="button" data-rebind="slip">W</button>
+              </div>
+              <div class="rebind-row rebind-wide">
+                <span class="rebind-lbl c-counter">COUNTER UPPERCUT</span>
+                <button id="bind-counter" class="rebind-btn" type="button" data-rebind="counter">SPACE</button>
+              </div>
+            </div>
+
+            <div class="setting-line setting-toggle-line">
+              <label for="set-touch-dock">Show On-Screen Buttons</label>
+              <input id="set-touch-dock" class="arcade-switch" type="checkbox" checked />
+            </div>
+          </div>
+
+          <p id="settings-saved-note" class="settings-saved-note">Settings save automatically between sessions</p>
+
+          <div class="settings-actions-row">
+            <button id="btn-reset-settings" class="ghost-btn" type="button">Reset Defaults</button>
+            <button id="btn-close-settings" class="cta-btn" type="button">
+              <span class="cta-shine" aria-hidden="true"></span>
+              <span class="cta-label">DONE</span>
+            </button>
           </div>
         </div>
       </section>
@@ -303,6 +393,7 @@
               <span class="cta-shine" aria-hidden="true"></span>
               <span class="cta-label">RESUME FIGHT</span>
             </button>
+            <button id="btn-pause-settings" class="ghost-btn" type="button">Settings</button>
             <button id="btn-restart-pause" class="ghost-btn" type="button">Restart Bout</button>
             <button id="btn-quit-title" class="ghost-btn" type="button">Main Menu</button>
           </div>

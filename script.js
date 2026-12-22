@@ -8,6 +8,67 @@
   const VIRTUAL_H = 720;
   const STORAGE_KEY = "ringside_game_v1";
   const MUTE_STORAGE_KEY = "ringside_muted_v1";
+  const SETTINGS_STORAGE_KEY = "ringside_settings_v1";
+
+  const CONTROL_SCHEMES = {
+    classic: { jab: "a", heavy: "d", block: "s", slip: "w", counter: " " },
+    arrows: { jab: "arrowleft", heavy: "arrowright", block: "arrowdown", slip: "arrowup", counter: "shift" },
+  };
+
+  const DEFAULT_SETTINGS = {
+    sfxVolume: 80,
+    musicEnabled: true,
+    musicVolume: 45,
+    muted: false,
+    controlScheme: "classic",
+    customKeys: { ...CONTROL_SCHEMES.classic },
+    showTouchDock: true,
+  };
+
+  function formatKeyLabel(key) {
+    if (!key) return "—";
+    if (key === " ") return "SPACE";
+    if (key === "arrowleft") return "←";
+    if (key === "arrowright") return "→";
+    if (key === "arrowup") return "↑";
+    if (key === "arrowdown") return "↓";
+    if (key === "shift") return "SHIFT";
+    return key.toUpperCase();
+  }
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (!raw) {
+        const legacyMuted = localStorage.getItem(MUTE_STORAGE_KEY) === "1";
+        return { ...DEFAULT_SETTINGS, muted: legacyMuted, customKeys: { ...CONTROL_SCHEMES.classic } };
+      }
+      const p = JSON.parse(raw);
+      return {
+        sfxVolume: clamp(Number.isFinite(p.sfxVolume) ? p.sfxVolume : 80, 0, 100),
+        musicEnabled: p.musicEnabled !== undefined ? Boolean(p.musicEnabled) : true,
+        musicVolume: clamp(Number.isFinite(p.musicVolume) ? p.musicVolume : 45, 0, 100),
+        muted: Boolean(p.muted),
+        controlScheme: ["classic", "arrows", "custom"].includes(p.controlScheme) ? p.controlScheme : "classic",
+        customKeys: {
+          ...CONTROL_SCHEMES.classic,
+          ...(p.customKeys && typeof p.customKeys === "object" ? p.customKeys : {}),
+        },
+        showTouchDock: p.showTouchDock !== undefined ? Boolean(p.showTouchDock) : true,
+      };
+    } catch {
+      return { ...DEFAULT_SETTINGS, customKeys: { ...CONTROL_SCHEMES.classic } };
+    }
+  }
+
+  function saveSettings(settings) {
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      localStorage.setItem(MUTE_STORAGE_KEY, settings.muted ? "1" : "0");
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   // Single source of truth for ring geometry & dynamic fighter movement bounds
   const RING_BOUNDS = {
@@ -237,18 +298,37 @@
   // 2. SOUND ENGINE (Web Audio API — zero external assets)
   // =========================================================================
   class SoundEngine {
-    constructor() {
+    constructor(settings = DEFAULT_SETTINGS) {
       this.ctx = null;
       this.master = null;
+      this.musicGain = null;
       this.noiseBuffer = null;
-      this.muted = this.loadMute();
+      this.muted = Boolean(settings.muted);
+      this.sfxVolume = clamp((settings.sfxVolume ?? 80) / 100, 0, 1);
+      this.musicEnabled = Boolean(settings.musicEnabled ?? true);
+      this.musicVolume = clamp((settings.musicVolume ?? 45) / 100, 0, 1);
+      this.musicTimer = null;
+      this.musicStep = 0;
     }
 
-    loadMute() {
-      try {
-        return localStorage.getItem(MUTE_STORAGE_KEY) === "1";
-      } catch {
-        return false;
+    applySettings(settings) {
+      this.muted = Boolean(settings.muted);
+      this.sfxVolume = clamp(settings.sfxVolume / 100, 0, 1);
+      this.musicEnabled = Boolean(settings.musicEnabled);
+      this.musicVolume = clamp(settings.musicVolume / 100, 0, 1);
+      if (this.ctx) {
+        if (this.master) {
+          this.master.gain.setTargetAtTime(this.muted ? 0 : this.sfxVolume, this.ctx.currentTime, 0.015);
+        }
+        if (this.musicGain) {
+          const mg = this.muted || !this.musicEnabled ? 0 : this.musicVolume * 0.28;
+          this.musicGain.gain.setTargetAtTime(mg, this.ctx.currentTime, 0.025);
+        }
+      }
+      if (this.musicEnabled && !this.muted) {
+        this.startMusic();
+      } else {
+        this.stopMusic();
       }
     }
 
@@ -259,8 +339,19 @@
       } catch {
         // Ignore storage errors
       }
-      if (this.master && this.ctx) {
-        this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.015);
+      if (this.ctx) {
+        if (this.master) {
+          this.master.gain.setTargetAtTime(this.muted ? 0 : this.sfxVolume, this.ctx.currentTime, 0.015);
+        }
+        if (this.musicGain) {
+          const mg = this.muted || !this.musicEnabled ? 0 : this.musicVolume * 0.28;
+          this.musicGain.gain.setTargetAtTime(mg, this.ctx.currentTime, 0.02);
+        }
+      }
+      if (this.muted) {
+        this.stopMusic();
+      } else if (this.musicEnabled) {
+        this.startMusic();
       }
     }
 
@@ -270,15 +361,106 @@
       if (!this.ctx) {
         this.ctx = new AC();
         this.master = this.ctx.createGain();
-        this.master.gain.value = this.muted ? 0 : 0.8;
+        this.master.gain.value = this.muted ? 0 : this.sfxVolume;
         this.master.connect(this.ctx.destination);
+        this.musicGain = this.ctx.createGain();
+        this.musicGain.gain.value = this.muted || !this.musicEnabled ? 0 : this.musicVolume * 0.28;
+        this.musicGain.connect(this.ctx.destination);
         const len = Math.floor(this.ctx.sampleRate * 0.6);
         this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const data = this.noiseBuffer.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
       if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+      if (this.musicEnabled && !this.muted && !this.musicTimer) {
+        this.startMusic();
+      }
       return true;
+    }
+
+    /** Energetic 128 BPM zero-asset Web Audio arcade boxing beat loop. */
+    startMusic() {
+      if (this.musicTimer || !this.ctx || !this.musicGain || this.muted || !this.musicEnabled) return;
+      const bassNotes = [73.42, 73.42, 87.31, 73.42, 98.0, 73.42, 110.0, 87.31]; // D minor riff
+      const stepMs = 234; // ~128 BPM eighth notes
+      this.musicTimer = setInterval(() => {
+        if (!this.ctx || this.ctx.state !== "running" || this.muted || !this.musicEnabled) return;
+        const t = this.ctx.currentTime;
+        const step = this.musicStep % 8;
+        this.musicStep += 1;
+
+        // Punchy kick on 0, 2, 4, 6
+        if (step % 2 === 0) {
+          const k = this.ctx.createOscillator();
+          const kg = this.ctx.createGain();
+          k.type = "sine";
+          k.frequency.setValueAtTime(145, t);
+          k.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+          kg.gain.setValueAtTime(0.65, t);
+          kg.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+          k.connect(kg);
+          kg.connect(this.musicGain);
+          k.start(t);
+          k.stop(t + 0.14);
+        }
+
+        // Crisp snare on 2, 6
+        if (step === 2 || step === 6) {
+          const s = this.ctx.createBufferSource();
+          s.buffer = this.noiseBuffer;
+          const f = this.ctx.createBiquadFilter();
+          f.type = "highpass";
+          f.frequency.setValueAtTime(1200, t);
+          const sg = this.ctx.createGain();
+          sg.gain.setValueAtTime(0.28, t);
+          sg.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          s.connect(f);
+          f.connect(sg);
+          sg.connect(this.musicGain);
+          s.start(t);
+          s.stop(t + 0.09);
+        }
+
+        // Off-beat hi-hat on odd steps
+        if (step % 2 === 1) {
+          const h = this.ctx.createBufferSource();
+          h.buffer = this.noiseBuffer;
+          const hf = this.ctx.createBiquadFilter();
+          hf.type = "highpass";
+          hf.frequency.setValueAtTime(5200, t);
+          const hg = this.ctx.createGain();
+          hg.gain.setValueAtTime(0.11, t);
+          hg.gain.exponentialRampToValueAtTime(0.001, t + 0.038);
+          h.connect(hf);
+          hf.connect(hg);
+          hg.connect(this.musicGain);
+          h.start(t);
+          h.stop(t + 0.045);
+        }
+
+        // Driving arcade synth bass pulse
+        const b = this.ctx.createOscillator();
+        const bf = this.ctx.createBiquadFilter();
+        const bg = this.ctx.createGain();
+        b.type = "sawtooth";
+        b.frequency.setValueAtTime(bassNotes[step], t);
+        bf.type = "lowpass";
+        bf.frequency.setValueAtTime(420, t);
+        bg.gain.setValueAtTime(0.22, t);
+        bg.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+        b.connect(bf);
+        bf.connect(bg);
+        bg.connect(this.musicGain);
+        b.start(t);
+        b.stop(t + 0.2);
+      }, stepMs);
+    }
+
+    stopMusic() {
+      if (this.musicTimer) {
+        clearInterval(this.musicTimer);
+        this.musicTimer = null;
+      }
     }
 
     canPlay() {
@@ -3809,9 +3991,10 @@
   // =========================================================================
   class BoxingGame {
     constructor() {
+      this.settings = loadSettings();
       this.canvas = document.getElementById("game-canvas");
       this.renderer = new RingRenderer(this.canvas);
-      this.audio = new SoundEngine();
+      this.audio = new SoundEngine(this.settings);
       this.vfx = new VFXManager();
 
       this.diffKey = "medium";
@@ -3879,10 +4062,15 @@
       this.gameoverTimeout = null;
       this.instructionsOpen = false;
       this.instructionsReturnMode = "title";
+      this.settingsOpen = false;
+      this.settingsReturnMode = "title";
+      this.rebindingAction = null;
       this.pauseReturnMode = "fight";
       this.lastFrameTime = performance.now();
 
       this.dom = this.cacheDom();
+      this.applyControlScheme();
+      this.syncSettingsUI();
       this.bindEvents();
       this.renderer.resize();
       this.updateBestScoreUI();
@@ -3911,6 +4099,22 @@
         hudTimer: document.getElementById("hud-timer"),
         hudRound: document.getElementById("hud-round"),
         hudRoundDots: document.getElementById("hud-round-dots"),
+        btnSettings: document.getElementById("btn-settings"),
+        btnMenuSettings: document.getElementById("btn-menu-settings"),
+        btnPauseSettings: document.getElementById("btn-pause-settings"),
+        btnCloseSettings: document.getElementById("btn-close-settings"),
+        btnResetSettings: document.getElementById("btn-reset-settings"),
+        btnTestSfx: document.getElementById("btn-test-sfx"),
+        overlaySettings: document.getElementById("overlay-settings"),
+        setSfxVol: document.getElementById("set-sfx-vol"),
+        setSfxVal: document.getElementById("set-sfx-val"),
+        setMusicOn: document.getElementById("set-music-on"),
+        setMusicVol: document.getElementById("set-music-vol"),
+        setMusicVal: document.getElementById("set-music-val"),
+        setTouchDock: document.getElementById("set-touch-dock"),
+        settingsSavedNote: document.getElementById("settings-saved-note"),
+        schemeBtns: Array.from(document.querySelectorAll(".scheme-btn")),
+        rebindBtns: Array.from(document.querySelectorAll(".rebind-btn")),
         btnHelp: document.getElementById("btn-help"),
         btnHowToPlay: document.getElementById("btn-how-to-play"),
         btnCloseInstructions: document.getElementById("btn-close-instructions"),
@@ -3982,6 +4186,71 @@
       });
 
       this.dom.btnPlay.addEventListener("click", () => this.startMatch());
+      this.dom.btnSettings.addEventListener("click", () => { this.audio.playClick(680); this.toggleSettings(); });
+      this.dom.btnMenuSettings.addEventListener("click", () => { this.audio.playClick(680); this.openSettings(); });
+      this.dom.btnPauseSettings.addEventListener("click", () => { this.audio.playClick(680); this.openSettings(); });
+      this.dom.btnCloseSettings.addEventListener("click", () => { this.audio.playClick(540); this.closeSettings(); });
+      this.dom.btnResetSettings.addEventListener("click", () => this.resetSettings());
+      this.dom.btnTestSfx.addEventListener("click", () => {
+        this.audio.ensure();
+        this.audio.playPunch("heavy");
+      });
+
+      this.dom.setSfxVol.addEventListener("input", () => {
+        this.settings.sfxVolume = clamp(parseInt(this.dom.setSfxVol.value, 10) || 0, 0, 100);
+        this.dom.setSfxVal.textContent = `${this.settings.sfxVolume}%`;
+        this.audio.applySettings(this.settings);
+        this.persistSettings("Sound volume saved");
+      });
+
+      this.dom.setMusicOn.addEventListener("change", () => {
+        this.settings.musicEnabled = this.dom.setMusicOn.checked;
+        this.audio.ensure();
+        this.audio.applySettings(this.settings);
+        this.persistSettings(this.settings.musicEnabled ? "Music enabled" : "Music disabled");
+      });
+
+      this.dom.setMusicVol.addEventListener("input", () => {
+        this.settings.musicVolume = clamp(parseInt(this.dom.setMusicVol.value, 10) || 0, 0, 100);
+        this.dom.setMusicVal.textContent = `${this.settings.musicVolume}%`;
+        this.audio.applySettings(this.settings);
+        this.persistSettings("Music volume saved");
+      });
+
+      this.dom.setTouchDock.addEventListener("change", () => {
+        this.settings.showTouchDock = this.dom.setTouchDock.checked;
+        this.dom.body.classList.toggle("hide-touch-dock", !this.settings.showTouchDock);
+        this.persistSettings("Control layout saved");
+      });
+
+      this.dom.schemeBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.audio.playClick(620);
+          this.settings.controlScheme = btn.dataset.scheme;
+          if (CONTROL_SCHEMES[this.settings.controlScheme]) {
+            this.settings.customKeys = { ...CONTROL_SCHEMES[this.settings.controlScheme] };
+          }
+          this.cancelRebind();
+          this.applyControlScheme();
+          this.syncSettingsUI();
+          this.persistSettings("Control scheme saved");
+        });
+      });
+
+      this.dom.rebindBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const action = btn.dataset.rebind;
+          if (this.rebindingAction === action) {
+            this.cancelRebind();
+            return;
+          }
+          this.cancelRebind();
+          this.rebindingAction = action;
+          btn.classList.add("listening");
+          btn.textContent = "PRESS KEY...";
+        });
+      });
+
       this.dom.btnHelp.addEventListener("click", () => { this.audio.playClick(680); this.toggleInstructions(); });
       this.dom.btnHowToPlay.addEventListener("click", () => { this.audio.playClick(680); this.openInstructions(); });
       this.dom.btnCloseInstructions.addEventListener("click", () => { this.audio.playClick(540); this.closeInstructions(); });
@@ -3997,7 +4266,9 @@
       this.syncMuteUI();
 
       this.dom.btnMute.addEventListener("click", () => {
-        this.audio.setMuted(!this.audio.muted);
+        this.settings.muted = !this.audio.muted;
+        this.audio.setMuted(this.settings.muted);
+        saveSettings(this.settings);
         this.syncMuteUI();
         if (!this.audio.muted) {
           this.audio.playClick(760);
@@ -4026,8 +4297,30 @@
         if (e.repeat) return;
         const k = e.key.toLowerCase();
 
+        // Capture new custom keybinding when rebinding inside Settings menu
+        if (this.settingsOpen && this.rebindingAction) {
+          e.preventDefault();
+          if (k === "escape") {
+            this.cancelRebind();
+            return;
+          }
+          this.settings.customKeys[this.rebindingAction] = e.code === "Space" ? " " : k;
+          this.settings.controlScheme = "custom";
+          this.cancelRebind();
+          this.applyControlScheme();
+          this.syncSettingsUI();
+          this.persistSettings("Custom key saved");
+          this.audio.playClick(700);
+          return;
+        }
+
         if (k === "m") {
           this.dom.btnMute.click();
+          return;
+        }
+        if (k === "o") {
+          e.preventDefault();
+          this.toggleSettings();
           return;
         }
         if (k === "f") {
@@ -4040,6 +4333,11 @@
           return;
         }
         if (k === "p" || k === "escape") {
+          if (this.settingsOpen) {
+            e.preventDefault();
+            this.closeSettings();
+            return;
+          }
           if (this.instructionsOpen) {
             e.preventDefault();
             this.closeInstructions();
@@ -4052,6 +4350,7 @@
           return;
         }
         if (k === "enter" || e.code === "Space") {
+          if (this.settingsOpen) return;
           if (this.instructionsOpen) {
             e.preventDefault();
             this.closeInstructions();
@@ -4072,8 +4371,8 @@
             this.beginRound(this.round + 1);
             return;
           }
-          // During active fight, Space launches a Counter Uppercut!
-          if (e.code === "Space" && this.mode === "fight") {
+          // During active fight, Space launches Counter Uppercut (if bound to Space)
+          if (e.code === "Space" && this.mode === "fight" && (this.activeKeyMap?.[" "] === "counter" || this.settings.controlScheme === "classic")) {
             e.preventDefault();
             this.pulseButton(this.dom.actionBtns.heavy);
             this.handleAction("counter");
@@ -4081,7 +4380,7 @@
           }
         }
 
-        const keyMap = {
+        const keyMap = this.activeKeyMap || {
           a: "jab",
           j: "jab",
           arrowleft: "jab",
@@ -4098,11 +4397,12 @@
           e: "counter",
           u: "counter",
         };
-        if (keyMap[k]) {
+        const lookupKey = e.code === "Space" ? " " : k;
+        if (keyMap[lookupKey] && this.mode === "fight" && !this.settingsOpen && !this.instructionsOpen) {
           e.preventDefault();
-          const action = keyMap[k];
-          if (action === "block" && this.mode === "fight") {
-            this.heldBlockKeys.add(k);
+          const action = keyMap[lookupKey];
+          if (action === "block") {
+            this.heldBlockKeys.add(lookupKey);
             this.player.guardActive = true;
           }
           const btnKey = action === "counter" ? "heavy" : action;
@@ -4112,9 +4412,9 @@
       });
 
       document.addEventListener("keyup", (e) => {
-        const k = e.key.toLowerCase();
-        if (this.heldBlockKeys.has(k)) {
-          this.heldBlockKeys.delete(k);
+        const lookupKey = e.code === "Space" ? " " : e.key.toLowerCase();
+        if (this.heldBlockKeys.has(lookupKey)) {
+          this.heldBlockKeys.delete(lookupKey);
           this.player.guardActive = this.heldBlockKeys.size > 0;
         }
       });
@@ -4153,8 +4453,162 @@
       }
     }
 
+    persistSettings(message = "Settings saved") {
+      saveSettings(this.settings);
+      if (this.dom.settingsSavedNote) {
+        this.dom.settingsSavedNote.textContent = `✓ ${message}`;
+      }
+    }
+
+    cancelRebind() {
+      this.rebindingAction = null;
+      this.dom.rebindBtns.forEach((btn) => {
+        btn.classList.remove("listening");
+        const act = btn.dataset.rebind;
+        btn.textContent = formatKeyLabel(this.settings.customKeys[act]);
+      });
+    }
+
+    applyControlScheme() {
+      const s = this.settings;
+      if (s.controlScheme === "arrows") {
+        this.activeKeyMap = {
+          arrowleft: "jab",
+          arrowright: "heavy",
+          arrowdown: "block",
+          arrowup: "slip",
+          shift: "counter",
+          " ": "counter",
+        };
+        ACTION_META.jab.keyHint = "←";
+        ACTION_META.heavy.keyHint = "→";
+        ACTION_META.block.keyHint = "↓";
+        ACTION_META.slip.keyHint = "↑";
+        ACTION_META.counter.keyHint = "SHIFT/SPACE";
+      } else if (s.controlScheme === "custom") {
+        const ck = s.customKeys;
+        this.activeKeyMap = {};
+        Object.entries(ck).forEach(([act, key]) => {
+          if (key) this.activeKeyMap[key.toLowerCase()] = act;
+        });
+        ACTION_META.jab.keyHint = formatKeyLabel(ck.jab);
+        ACTION_META.heavy.keyHint = formatKeyLabel(ck.heavy);
+        ACTION_META.block.keyHint = formatKeyLabel(ck.block);
+        ACTION_META.slip.keyHint = formatKeyLabel(ck.slip);
+        ACTION_META.counter.keyHint = formatKeyLabel(ck.counter);
+      } else {
+        this.activeKeyMap = {
+          a: "jab",
+          j: "jab",
+          arrowleft: "jab",
+          d: "heavy",
+          k: "heavy",
+          arrowright: "heavy",
+          s: "block",
+          l: "block",
+          arrowdown: "block",
+          shift: "block",
+          w: "slip",
+          i: "slip",
+          arrowup: "slip",
+          e: "counter",
+          u: "counter",
+          " ": "counter",
+        };
+        ACTION_META.jab.keyHint = "A/J";
+        ACTION_META.heavy.keyHint = "D/K";
+        ACTION_META.block.keyHint = "S/L";
+        ACTION_META.slip.keyHint = "W/I";
+        ACTION_META.counter.keyHint = "SPACE/E";
+      }
+
+      // Sync bottom action dock hints live
+      const dockKey = (id, text) => {
+        const el = document.querySelector(`#${id} .act-key`);
+        if (el) el.textContent = text;
+      };
+      dockKey("act-jab", ACTION_META.jab.keyHint);
+      dockKey("act-heavy", `${ACTION_META.heavy.keyHint} • ${ACTION_META.counter.keyHint}`);
+      dockKey("act-block", ACTION_META.block.keyHint);
+      dockKey("act-slip", ACTION_META.slip.keyHint);
+    }
+
+    syncSettingsUI() {
+      const s = this.settings;
+      this.dom.setSfxVol.value = String(s.sfxVolume);
+      this.dom.setSfxVal.textContent = `${s.sfxVolume}%`;
+      this.dom.setMusicOn.checked = Boolean(s.musicEnabled);
+      this.dom.setMusicVol.value = String(s.musicVolume);
+      this.dom.setMusicVal.textContent = `${s.musicVolume}%`;
+      this.dom.setTouchDock.checked = Boolean(s.showTouchDock);
+      this.dom.body.classList.toggle("hide-touch-dock", !s.showTouchDock);
+
+      this.dom.schemeBtns.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.scheme === s.controlScheme);
+      });
+      this.dom.rebindBtns.forEach((btn) => {
+        if (!btn.classList.contains("listening")) {
+          btn.textContent = formatKeyLabel(s.customKeys[btn.dataset.rebind]);
+        }
+      });
+      this.syncMuteUI();
+    }
+
+    resetSettings() {
+      this.settings = { ...DEFAULT_SETTINGS, customKeys: { ...CONTROL_SCHEMES.classic } };
+      this.cancelRebind();
+      this.audio.applySettings(this.settings);
+      this.applyControlScheme();
+      this.syncSettingsUI();
+      this.persistSettings("Defaults restored");
+      this.audio.playClick(640);
+    }
+
+    openSettings() {
+      if (this.settingsOpen) return;
+      if (this.instructionsOpen) this.instructionsOpen = false;
+      this.settingsOpen = true;
+      this.settingsReturnMode = this.mode;
+      if (this.mode === "fight" || this.mode === "intro") {
+        this.heldBlockKeys?.clear();
+        this.player.guardActive = false;
+        this.pauseReturnMode = this.mode;
+        this.mode = "pause";
+        this.updateHUD();
+      }
+      this.syncSettingsUI();
+      this.showOverlay("settings");
+    }
+
+    closeSettings() {
+      if (!this.settingsOpen) return;
+      this.cancelRebind();
+      this.settingsOpen = false;
+      const prev = this.settingsReturnMode;
+      if (prev === "fight" || prev === "intro") {
+        this.mode = prev;
+        this.lastFrameTime = performance.now();
+        this.showOverlay("none");
+        this.updateHUD();
+      } else if (prev === "title" || prev === "rest" || prev === "pause" || prev === "gameover") {
+        this.showOverlay(prev);
+        this.updateHUD();
+      } else {
+        this.showOverlay("none");
+      }
+    }
+
+    toggleSettings() {
+      if (this.settingsOpen) {
+        this.closeSettings();
+      } else {
+        this.openSettings();
+      }
+    }
+
     openInstructions() {
       if (this.instructionsOpen) return;
+      if (this.settingsOpen) this.closeSettings();
       this.instructionsOpen = true;
       this.instructionsReturnMode = this.mode;
       if (this.mode === "fight" || this.mode === "intro") {
@@ -4194,6 +4648,7 @@
 
     showOverlay(name) {
       this.dom.overlayTitle.classList.toggle("overlay-visible", name === "title");
+      this.dom.overlaySettings.classList.toggle("overlay-visible", name === "settings");
       this.dom.overlayInstructions.classList.toggle("overlay-visible", name === "instructions");
       this.dom.overlayRest.classList.toggle("overlay-visible", name === "rest");
       this.dom.overlayPause.classList.toggle("overlay-visible", name === "pause");
