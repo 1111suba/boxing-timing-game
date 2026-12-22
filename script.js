@@ -530,8 +530,32 @@
       this.poseTimer = 0;
       this.poseDuration = 0.25;
       this.hitFlash = 0;
-      this.bobPhase = Math.random() * Math.PI * 2;
+      this.blockImpact = 0;
+      this.sweatDrops = [];
+      this.bobPhase = options.id === "player" ? 0 : Math.PI * 0.72;
       this.koProgress = 0;
+      this.anim = {
+        bobY: 0,
+        swayX: 0,
+        offsetY: 0,
+        lean: 0,
+        crouch: 0,
+        headDuck: 0,
+        headTilt: 0,
+        leadShoulder: 0,
+        rearShoulder: 0,
+        leadX: 80,
+        leadY: -158,
+        leadR: 29,
+        leadAngle: 0,
+        rearX: 40,
+        rearY: -146,
+        rearR: 28,
+        rearAngle: 0,
+        tailWhip: 0,
+        torsoScaleX: 1,
+        torsoScaleY: 1,
+      };
     }
 
     /** Swap visual rival styling & build (e.g. when selecting difficulty). */
@@ -556,7 +580,31 @@
       this.pose = "idle";
       this.poseTimer = 0;
       this.hitFlash = 0;
+      this.blockImpact = 0;
+      this.sweatDrops = [];
       this.koProgress = 0;
+      this.anim = {
+        bobY: 0,
+        swayX: 0,
+        offsetY: 0,
+        lean: 0,
+        crouch: 0,
+        headDuck: 0,
+        headTilt: 0,
+        leadShoulder: 0,
+        rearShoulder: 0,
+        leadX: 80,
+        leadY: -158,
+        leadR: 29,
+        leadAngle: 0,
+        rearX: 40,
+        rearY: -146,
+        rearR: 28,
+        rearAngle: 0,
+        tailWhip: 0,
+        torsoScaleX: 1,
+        torsoScaleY: 1,
+      };
     }
 
     /**
@@ -613,243 +661,444 @@
       this.poseDuration = Math.max(0.05, duration);
     }
 
+    /** Trigger crisp shield ripple & pushback jolt when blocking a punch. */
+    triggerBlockImpact(strength = 1) {
+      this.blockImpact = Math.max(this.blockImpact, clamp(strength, 0.4, 1.3));
+      this.anim.swayX -= 16 * strength;
+      this.anim.torsoScaleX = 0.94;
+      this.anim.torsoScaleY = 1.05;
+    }
+
+    /** Spawn sweat droplets flying off the temple on impact hits. */
+    spawnSweat(count = 6) {
+      for (let i = 0; i < count; i++) {
+        this.sweatDrops.push({
+          x: rand(-6, 18),
+          y: rand(-248, -222),
+          vx: rand(-190, -55),
+          vy: rand(-210, -70),
+          life: rand(0.28, 0.52),
+          maxLife: 0.52,
+          r: rand(2.2, 4.4),
+        });
+      }
+    }
+
     takeDamage(amount) {
       this.hp = Math.max(0, this.hp - amount);
-      this.hitFlash = 0.16;
+      this.hitFlash = 0.18;
+      this.spawnSweat(this.hp <= 0 ? 12 : 7);
+      // Instant snappy squash-and-recoil hit kick before smooth recovery
+      this.anim.torsoScaleX = 1.09;
+      this.anim.torsoScaleY = 0.91;
       if (this.hp <= 0) {
         this.setPose("ko", 99);
       } else {
-        this.setPose("hurt", 0.26);
+        this.setPose("hurt", 0.3);
       }
+    }
+
+    /** Compute target rig values for the current pose (interpolated smoothly in update). */
+    computePoseTargets() {
+      const isPlayer = this.id === "player";
+      const t = this.poseDuration > 0 ? 1 - clamp(this.poseTimer / this.poseDuration, 0, 1) : 1;
+      // Snappy ease-out strike curve with crisp follow-through and recoil
+      const punchCurve =
+        t < 0.32 ? Math.sin((t / 0.32) * (Math.PI * 0.5)) : Math.cos(((t - 0.32) / 0.68) * (Math.PI * 0.5));
+      const smoothCurve = Math.sin(t * Math.PI);
+
+      // Lively asymmetric idle boxing stance (distinct footwork + breathing)
+      const bounceWave = Math.sin(this.bobPhase * 2);
+      const swayWave = Math.sin(this.bobPhase);
+      const breatheWave = Math.sin(this.bobPhase * 1.4);
+      const guardPumpL = Math.sin(this.bobPhase * 2 + 0.45) * 7;
+      const guardPumpR = Math.sin(this.bobPhase * 2 - 0.85) * 5.5;
+
+      const target = {
+        bobY: Math.abs(bounceWave) * (isPlayer ? -8.5 : -6.5),
+        swayX: swayWave * (isPlayer ? 11 : 8),
+        offsetY: 0,
+        lean: swayWave * 0.048,
+        crouch: Math.max(0, bounceWave) * 3,
+        headDuck: 0,
+        headTilt: swayWave * 0.03,
+        leadShoulder: Math.sin(this.bobPhase * 2) * 3,
+        rearShoulder: -Math.sin(this.bobPhase * 2) * 2.5,
+        leadX: 82 + Math.sin(this.bobPhase * 2 + 0.2) * 4,
+        leadY: -160 + guardPumpL,
+        leadR: 29,
+        leadAngle: 0,
+        leadSmear: 0,
+        leadColor: isPlayer ? "#7dd3fc" : "#fda4af",
+        rearX: 40 + Math.cos(this.bobPhase * 2) * 3,
+        rearY: -146 + guardPumpR,
+        rearR: 28,
+        rearAngle: 0,
+        rearSmear: 0,
+        rearColor: isPlayer ? "#38bdf8" : "#f43f5e",
+        tailWhip: swayWave * 5,
+        torsoScaleX: 1 + breatheWave * 0.025,
+        torsoScaleY: 1 - breatheWave * 0.018,
+        expression: "focus",
+        punchCurve,
+        smoothCurve,
+        blendSpeed: 15,
+      };
+
+      if (this.pose === "jab") {
+        target.swayX = 12 + punchCurve * 46;
+        target.lean = 0.17 * punchCurve;
+        target.crouch = 5 * punchCurve;
+        target.leadShoulder = 22 * punchCurve;
+        target.headTilt = 0.08 * punchCurve;
+        target.tailWhip = punchCurve * 20;
+        target.leadX = 82 + punchCurve * 194;
+        target.leadY = -172 - punchCurve * 6;
+        target.leadR = 31 + punchCurve * 6;
+        target.leadAngle = -0.05;
+        target.leadSmear = punchCurve;
+        target.rearX = 24;
+        target.rearY = -156;
+        target.rearR = 27;
+        target.expression = "grit";
+        target.blendSpeed = 34;
+      } else if (this.pose === "heavy") {
+        target.swayX = 14 + punchCurve * 66;
+        target.lean = 0.28 * punchCurve;
+        target.crouch = 12 * punchCurve;
+        target.rearShoulder = 30 * punchCurve;
+        target.leadShoulder = -18 * punchCurve;
+        target.headTilt = 0.12 * punchCurve;
+        target.tailWhip = punchCurve * 28;
+        target.leadX = 16;
+        target.leadY = -140;
+        target.leadR = 26;
+        target.rearX = 44 + punchCurve * 230;
+        target.rearY = -160 - punchCurve * 10;
+        target.rearR = 35 + punchCurve * 11;
+        target.rearAngle = -0.06;
+        target.rearSmear = punchCurve;
+        target.rearColor = isPlayer ? "#fde047" : "#fb7185";
+        target.torsoScaleX = 1.05;
+        target.torsoScaleY = 0.96;
+        target.expression = "grit";
+        target.blendSpeed = 32;
+      } else if (this.pose === "hook") {
+        target.swayX = 10 + punchCurve * 70;
+        target.offsetY = -punchCurve * 8;
+        target.lean = 0.25 * punchCurve;
+        target.crouch = 9 * punchCurve;
+        target.rearShoulder = 32 * punchCurve;
+        target.leadShoulder = -16 * punchCurve;
+        target.headTilt = 0.14 * punchCurve;
+        target.leadX = 20;
+        target.leadY = -136;
+        target.leadR = 26;
+        target.rearX = 56 + punchCurve * 218;
+        target.rearY = -188 + Math.sin(t * Math.PI) * 32;
+        target.rearR = 36 + punchCurve * 11;
+        target.rearAngle = 0.28 * punchCurve;
+        target.rearSmear = punchCurve;
+        target.rearColor = isPlayer ? "#fde047" : "#f59e0b";
+        target.expression = "grit";
+        target.blendSpeed = 30;
+      } else if (this.pose === "uppercut") {
+        const dip = t < 0.24 ? Math.sin((t / 0.24) * Math.PI) : 0;
+        target.swayX = 12 + smoothCurve * 68;
+        target.offsetY = dip * 24 - punchCurve * 36;
+        target.crouch = dip * 20;
+        target.lean = 0.14 * punchCurve - 0.16 * dip;
+        target.rearShoulder = 22 * punchCurve;
+        target.headTilt = -0.1 * punchCurve;
+        target.tailWhip = punchCurve * 30;
+        target.leadX = 16;
+        target.leadY = -124;
+        target.leadR = 25;
+        target.rearX = 72 + punchCurve * 154;
+        target.rearY = -78 - punchCurve * 172;
+        target.rearR = 37 + punchCurve * 11;
+        target.rearAngle = -0.85;
+        target.rearSmear = punchCurve;
+        target.rearColor = "#fde047";
+        target.torsoScaleX = 0.95 + punchCurve * 0.06;
+        target.torsoScaleY = 1.07 - dip * 0.12;
+        target.expression = "grit";
+        target.blendSpeed = 32;
+      } else if (this.pose === "block") {
+        const hold = this.guardActive ? 1 : clamp(Math.sin(t * Math.PI) * 1.4, 0, 1);
+        const recoil = this.blockImpact * 10;
+        target.bobY = -3 * Math.sin(this.bobPhase * 2);
+        target.swayX = -20 * hold - recoil;
+        target.offsetY = 12 * hold;
+        target.crouch = 18 * hold;
+        target.lean = -0.14 * hold - this.blockImpact * 0.08;
+        target.headDuck = 14 * hold;
+        target.headTilt = -0.06 * hold;
+        target.leadShoulder = 12 * hold;
+        target.rearShoulder = 10 * hold;
+        target.leadX = 62 - recoil * 0.4;
+        target.leadY = -194 + target.headDuck * 0.35;
+        target.leadR = 33;
+        target.leadAngle = -0.38;
+        target.rearX = 48 - recoil * 0.4;
+        target.rearY = -180 + target.headDuck * 0.35;
+        target.rearR = 32;
+        target.rearAngle = -0.24;
+        target.expression = "focus";
+        target.blendSpeed = 26;
+      } else if (this.pose === "slip") {
+        target.swayX = -92 * smoothCurve;
+        target.offsetY = 42 * smoothCurve;
+        target.crouch = 22 * smoothCurve;
+        target.lean = -0.4 * smoothCurve;
+        target.headDuck = 12 * smoothCurve;
+        target.tailWhip = -smoothCurve * 24;
+        target.leadX = 56;
+        target.leadY = -148;
+        target.leadR = 28;
+        target.rearX = 18;
+        target.rearY = -136;
+        target.rearR = 27;
+        target.expression = "focus";
+        target.blendSpeed = 28;
+      } else if (this.pose === "windup_jab") {
+        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6.5);
+        target.swayX = -24;
+        target.lean = -0.14;
+        target.crouch = 6;
+        target.leadShoulder = -20;
+        target.leadX = 28;
+        target.leadY = -178 - pulse * 5;
+        target.leadR = 30 + pulse * 3;
+        target.leadAngle = -0.1;
+        target.rearX = 18;
+        target.rearY = -156;
+        target.rearR = 28;
+        target.expression = "grit";
+        target.blendSpeed = 20;
+      } else if (this.pose === "windup_hook" || this.pose === "windup") {
+        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6.5);
+        target.swayX = -46;
+        target.lean = -0.3;
+        target.crouch = 11;
+        target.rearShoulder = -28;
+        target.rearX = -56 - pulse * 10;
+        target.rearY = -178 - pulse * 8;
+        target.rearR = 36 + pulse * 4;
+        target.rearAngle = 0.35;
+        target.leadX = 84;
+        target.leadY = -184;
+        target.leadR = 27;
+        target.expression = "grit";
+        target.blendSpeed = 18;
+      } else if (this.pose === "windup_uppercut") {
+        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6.5);
+        target.swayX = -26;
+        target.offsetY = 30 + pulse * 4;
+        target.crouch = 26;
+        target.lean = 0.14;
+        target.headDuck = 12;
+        target.rearShoulder = -16;
+        target.rearX = 16;
+        target.rearY = -74 + pulse * 6;
+        target.rearR = 36 + pulse * 4;
+        target.rearAngle = -0.75;
+        target.leadX = 52;
+        target.leadY = -162;
+        target.leadR = 27;
+        target.expression = "grit";
+        target.blendSpeed = 18;
+      } else if (this.pose === "hurt") {
+        const whip = Math.sin(t * Math.PI);
+        target.swayX = -56 * whip;
+        target.lean = -0.36 * whip;
+        target.headTilt = -0.3 * whip;
+        target.headDuck = -6 * whip;
+        target.tailWhip = -24 * whip;
+        target.leadX = 28;
+        target.leadY = -114;
+        target.leadR = 26;
+        target.rearX = -14;
+        target.rearY = -124;
+        target.rearR = 26;
+        target.torsoScaleX = 1.08;
+        target.torsoScaleY = 0.92;
+        target.expression = "hurt";
+        target.blendSpeed = 30;
+      } else if (this.pose === "stagger") {
+        const wob = Math.sin(this.bobPhase * 2.5);
+        target.swayX = wob * 20;
+        target.lean = wob * 0.19;
+        target.headTilt = wob * 0.22;
+        target.leadX = 48;
+        target.leadY = -102 + Math.abs(wob) * 10;
+        target.leadR = 27;
+        target.leadAngle = 0.2;
+        target.rearX = -4;
+        target.rearY = -108 + Math.abs(wob) * 8;
+        target.rearR = 26;
+        target.rearAngle = -0.1;
+        target.expression = "dizzy";
+        target.blendSpeed = 14;
+      } else if (this.pose === "victory") {
+        target.bobY = Math.abs(Math.sin(this.bobPhase * 1.9)) * -20;
+        target.swayX = 0;
+        target.lean = 0;
+        target.leadX = 64;
+        target.leadY = -278 + Math.sin(this.bobPhase * 3.4) * 9;
+        target.leadR = 30;
+        target.leadAngle = -1.1;
+        target.rearX = -44;
+        target.rearY = -274 - Math.sin(this.bobPhase * 3.4) * 9;
+        target.rearR = 30;
+        target.rearAngle = -1.8;
+        target.expression = "happy";
+        target.blendSpeed = 14;
+      } else if (this.pose === "ko") {
+        const k = this.koProgress;
+        const ease = 1 - Math.pow(1 - k, 3);
+        target.swayX = -114 * ease;
+        target.offsetY = 38 * ease;
+        target.lean = -1.48 * ease;
+        target.bobY = 0;
+        target.leadX = 44;
+        target.leadY = -120;
+        target.leadR = 27;
+        target.rearX = -24;
+        target.rearY = -135;
+        target.rearR = 27;
+        target.expression = "ko";
+        target.blendSpeed = 24;
+      }
+
+      return target;
     }
 
     update(dt, isActive = true) {
       const speed = this.pose === "stagger" ? 5.2 : isActive ? 4.4 : 2.8;
       this.bobPhase += dt * speed;
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+      if (this.blockImpact > 0) this.blockImpact = Math.max(0, this.blockImpact - dt * 5.2);
+
+      // Update local impact sweat droplets
+      for (let i = this.sweatDrops.length - 1; i >= 0; i--) {
+        const d = this.sweatDrops[i];
+        d.life -= dt;
+        if (d.life <= 0) {
+          this.sweatDrops.splice(i, 1);
+          continue;
+        }
+        d.vy += 680 * dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+      }
 
       if (this.pose === "ko") {
         this.koProgress = Math.min(1, this.koProgress + dt * 2.1);
-        return;
-      }
-
-      // Hold-to-block keeps high guard raised steadily while idle
-      if (this.guardActive && this.pose === "idle") {
-        this.pose = "block";
-        this.poseDuration = 0.28;
-        this.poseTimer = 0.14;
-      }
-
-      if (this.pose !== "idle" && this.pose !== "victory" && this.pose !== "stagger") {
-        if (this.guardActive && this.pose === "block") {
+      } else {
+        // Hold-to-block keeps high guard raised steadily while idle
+        if (this.guardActive && this.pose === "idle") {
+          this.pose = "block";
           this.poseDuration = 0.28;
           this.poseTimer = 0.14;
-        } else {
+        }
+
+        if (this.pose !== "idle" && this.pose !== "victory" && this.pose !== "stagger") {
+          if (this.guardActive && this.pose === "block") {
+            this.poseDuration = 0.28;
+            this.poseTimer = 0.14;
+          } else {
+            this.poseTimer -= dt;
+            if (this.poseTimer <= 0) {
+              this.pose = "idle";
+              this.poseTimer = 0;
+            }
+          }
+        } else if (this.pose === "stagger") {
           this.poseTimer -= dt;
           if (this.poseTimer <= 0) {
             this.pose = "idle";
-            this.poseTimer = 0;
+            this.stagger = 0;
           }
         }
-      } else if (this.pose === "stagger") {
-        this.poseTimer -= dt;
-        if (this.poseTimer <= 0) {
-          this.pose = "idle";
-          this.stagger = 0;
+
+        // Regenerate stamina slowly when idle
+        if (this.id === "player" && this.pose === "idle") {
+          this.stamina = Math.min(100, this.stamina + dt * 16);
         }
       }
 
-      // Regenerate stamina slowly when idle
-      if (this.id === "player" && this.pose === "idle") {
-        this.stamina = Math.min(100, this.stamina + dt * 16);
-      }
+      // Exponential frame-rate-independent interpolation for buttery 60fps transitions
+      const target = this.computePoseTargets();
+      const k = 1 - Math.exp(-target.blendSpeed * dt);
+      const a = this.anim;
+      a.bobY = lerp(a.bobY, target.bobY, k);
+      a.swayX = lerp(a.swayX, target.swayX, k);
+      a.offsetY = lerp(a.offsetY, target.offsetY, k);
+      a.lean = lerp(a.lean, target.lean, k);
+      a.crouch = lerp(a.crouch, target.crouch, k);
+      a.headDuck = lerp(a.headDuck, target.headDuck, k);
+      a.headTilt = lerp(a.headTilt, target.headTilt, k);
+      a.leadShoulder = lerp(a.leadShoulder, target.leadShoulder, k);
+      a.rearShoulder = lerp(a.rearShoulder, target.rearShoulder, k);
+      a.leadX = lerp(a.leadX, target.leadX, k);
+      a.leadY = lerp(a.leadY, target.leadY, k);
+      a.leadR = lerp(a.leadR, target.leadR, k);
+      a.leadAngle = lerp(a.leadAngle, target.leadAngle, k);
+      a.rearX = lerp(a.rearX, target.rearX, k);
+      a.rearY = lerp(a.rearY, target.rearY, k);
+      a.rearR = lerp(a.rearR, target.rearR, k);
+      a.rearAngle = lerp(a.rearAngle, target.rearAngle, k);
+      a.tailWhip = lerp(a.tailWhip, target.tailWhip, k);
+      a.torsoScaleX = lerp(a.torsoScaleX, target.torsoScaleX, 1 - Math.exp(-18 * dt));
+      a.torsoScaleY = lerp(a.torsoScaleY, target.torsoScaleY, 1 - Math.exp(-18 * dt));
+      this._renderMeta = target;
     }
 
     draw(ctx) {
       const dir = this.side;
       const isPlayer = this.id === "player";
-      const t = this.poseDuration > 0 ? 1 - clamp(this.poseTimer / this.poseDuration, 0, 1) : 1;
-      // Snappy ease-out strike curve with crisp snapback
-      const punchCurve = t < 0.35 ? Math.sin((t / 0.35) * (Math.PI * 0.5)) : Math.cos(((t - 0.35) / 0.65) * (Math.PI * 0.5));
-      const smoothCurve = Math.sin(t * Math.PI);
+      const meta = this._renderMeta || this.computePoseTargets();
+      const a = this.anim;
 
-      // Base rhythmic boxer bounce & footwork weave
-      const bounceWave = Math.sin(this.bobPhase * 2);
-      const swayWave = Math.sin(this.bobPhase);
-      let bobY = Math.abs(bounceWave) * -7.5;
-      let swayX = swayWave * 10;
-      let lean = swayWave * 0.045;
-      let offsetY = 0;
-      let crouch = 0;
-      let rearShoulderOffset = 0;
-      let leadShoulderOffset = 0;
-      let headDuck = 0;
-      let headTilt = 0;
+      const bobY = a.bobY;
+      const swayX = a.swayX;
+      const offsetY = a.offsetY;
+      const lean = a.lean;
+      const crouch = a.crouch;
+      const headDuck = a.headDuck;
+      const headTilt = a.headTilt;
+      const rearShoulderOffset = a.rearShoulder;
+      const leadShoulderOffset = a.leadShoulder;
+      const headTailWhip = a.tailWhip;
+      const expression = meta.expression;
+      const punchCurve = meta.punchCurve;
+      const smoothCurve = meta.smoothCurve;
 
-      // Idle guard pumps subtly on the beat
-      const guardPumpL = Math.sin(this.bobPhase * 2 + 0.5) * 6;
-      const guardPumpR = Math.sin(this.bobPhase * 2 - 0.7) * 5;
+      const leadGlove = {
+        x: a.leadX,
+        y: a.leadY,
+        r: a.leadR,
+        smear: meta.leadSmear,
+        angle: a.leadAngle,
+        powerColor: meta.leadColor,
+      };
+      const rearGlove = {
+        x: a.rearX,
+        y: a.rearY,
+        r: a.rearR,
+        smear: meta.rearSmear,
+        angle: a.rearAngle,
+        powerColor: meta.rearColor,
+      };
 
-      // Default glove targets in local coordinates (+x = forward toward opponent)
-      let leadGlove = { x: 80, y: -158 + guardPumpL, r: 29, smear: 0, angle: 0, powerColor: "#38bdf8" };
-      let rearGlove = { x: 40, y: -146 + guardPumpR, r: 28, smear: 0, angle: 0, powerColor: "#38bdf8" };
-      let expression = "focus"; // focus | grit | hurt | dizzy | happy | ko
-      let headTailWhip = 0;
-
-      if (this.pose === "jab") {
-        swayX += punchCurve * 42;
-        lean = 0.16 * punchCurve;
-        crouch = 4 * punchCurve;
-        leadShoulderOffset = 20 * punchCurve;
-        headTilt = 0.08 * punchCurve;
-        headTailWhip = punchCurve * 16;
-        leadGlove = {
-          x: 82 + punchCurve * 188,
-          y: -172 - punchCurve * 6,
-          r: 31 + punchCurve * 6,
-          smear: punchCurve,
-          angle: -0.04,
-          powerColor: isPlayer ? "#7dd3fc" : "#fda4af",
-        };
-        rearGlove = { x: 24, y: -154, r: 27, smear: 0, angle: 0, powerColor: "#38bdf8" };
-        expression = "grit";
-      } else if (this.pose === "heavy") {
-        swayX += punchCurve * 64;
-        lean = 0.28 * punchCurve;
-        crouch = 10 * punchCurve;
-        rearShoulderOffset = 28 * punchCurve;
-        leadShoulderOffset = -16 * punchCurve;
-        headTilt = 0.12 * punchCurve;
-        headTailWhip = punchCurve * 26;
-        leadGlove = { x: 18, y: -140, r: 26, smear: 0, angle: 0, powerColor: "#facc15" };
-        rearGlove = {
-          x: 42 + punchCurve * 228,
-          y: -158 - punchCurve * 10,
-          r: 35 + punchCurve * 10,
-          smear: punchCurve,
-          angle: -0.06,
-          powerColor: isPlayer ? "#fde047" : "#fb7185",
-        };
-        expression = "grit";
-      } else if (this.pose === "uppercut") {
-        const dip = t < 0.25 ? Math.sin((t / 0.25) * Math.PI) : 0;
-        swayX += smoothCurve * 66;
-        offsetY += dip * 22 - punchCurve * 34;
-        crouch = dip * 18;
-        lean = 0.14 * punchCurve - 0.16 * dip;
-        rearShoulderOffset = 20 * punchCurve;
-        headTilt = -0.1 * punchCurve;
-        headTailWhip = punchCurve * 28;
-        leadGlove = { x: 16, y: -124, r: 25, smear: 0, angle: 0, powerColor: "#fde047" };
-        rearGlove = {
-          x: 72 + punchCurve * 150,
-          y: -78 - punchCurve * 168,
-          r: 37 + punchCurve * 11,
-          smear: punchCurve,
-          angle: -0.85,
-          powerColor: "#fde047",
-        };
-        expression = "grit";
-      } else if (this.pose === "block") {
-        const hold = clamp(Math.sin(t * Math.PI) * 1.35, 0, 1);
-        swayX -= 18 * hold;
-        offsetY += 12 * hold;
-        crouch = 16 * hold;
-        lean = -0.12 * hold;
-        headDuck = 12 * hold;
-        leadShoulderOffset = 10 * hold;
-        rearShoulderOffset = 8 * hold;
-        // High peek-a-boo crossed guard tight in front of face
-        leadGlove = { x: 60, y: -196 + headDuck * 0.4, r: 32, smear: 0, angle: -0.35, powerColor: "#38bdf8" };
-        rearGlove = { x: 46, y: -182 + headDuck * 0.4, r: 31, smear: 0, angle: -0.22, powerColor: "#38bdf8" };
-        expression = "focus";
-      } else if (this.pose === "slip") {
-        swayX -= 88 * smoothCurve;
-        offsetY += 40 * smoothCurve;
-        crouch = 20 * smoothCurve;
-        lean = -0.38 * smoothCurve;
-        headDuck = 10 * smoothCurve;
-        headTailWhip = -smoothCurve * 22;
-        leadGlove = { x: 54, y: -148, r: 28, smear: 0, angle: 0, powerColor: "#a78bfa" };
-        rearGlove = { x: 18, y: -136, r: 27, smear: 0, angle: 0, powerColor: "#a78bfa" };
-        expression = "focus";
-      } else if (this.pose === "hook") {
-        swayX += punchCurve * 68;
-        offsetY -= punchCurve * 8;
-        lean = 0.24 * punchCurve;
-        crouch = 8 * punchCurve;
-        rearShoulderOffset = 32 * punchCurve;
-        headTilt = 0.14 * punchCurve;
-        leadGlove = { x: 22, y: -136, r: 26, smear: 0, angle: 0, powerColor: "#f59e0b" };
-        rearGlove = {
-          x: 56 + punchCurve * 214,
-          y: -186 + Math.sin(t * Math.PI) * 30,
-          r: 36 + punchCurve * 10,
-          smear: punchCurve,
-          angle: 0.28 * punchCurve,
-          powerColor: isPlayer ? "#fde047" : "#f59e0b",
-        };
-        expression = "grit";
-      } else if (this.pose === "windup_jab") {
-        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6);
-        swayX -= 22;
-        lean = -0.14;
-        crouch = 6;
-        leadShoulderOffset = -18;
-        leadGlove = { x: 28, y: -178 - pulse * 5, r: 30 + pulse * 3, smear: 0, angle: -0.1, powerColor: "#f43f5e" };
-        rearGlove = { x: 18, y: -156, r: 28, smear: 0, angle: 0, powerColor: "#f43f5e" };
-        expression = "grit";
-      } else if (this.pose === "windup_hook" || this.pose === "windup") {
-        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6);
-        swayX -= 44;
-        lean = -0.3;
-        crouch = 10;
-        rearShoulderOffset = -28;
-        rearGlove = { x: -56 - pulse * 10, y: -178 - pulse * 8, r: 36 + pulse * 4, smear: 0, angle: 0.35, powerColor: "#f59e0b" };
-        leadGlove = { x: 84, y: -184, r: 27, smear: 0, angle: 0, powerColor: "#f59e0b" };
-        expression = "grit";
-      } else if (this.pose === "windup_uppercut") {
-        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6.5);
-        swayX -= 24;
-        offsetY += 28 + pulse * 4;
-        crouch = 24;
-        lean = 0.14;
-        headDuck = 12;
-        rearShoulderOffset = -14;
-        rearGlove = { x: 16, y: -74 + pulse * 6, r: 36 + pulse * 4, smear: 0, angle: -0.75, powerColor: "#fb7185" };
-        leadGlove = { x: 52, y: -162, r: 27, smear: 0, angle: 0, powerColor: "#fb7185" };
-        expression = "grit";
-      } else if (this.pose === "hurt") {
-        swayX -= 50 * smoothCurve;
-        lean = -0.32 * smoothCurve;
-        headTilt = -0.24 * smoothCurve;
-        leadGlove = { x: 30, y: -116, r: 26, smear: 0, angle: 0, powerColor: "#fb7185" };
-        rearGlove = { x: -12, y: -126, r: 26, smear: 0, angle: 0, powerColor: "#fb7185" };
-        expression = "hurt";
-      } else if (this.pose === "stagger") {
-        const wob = Math.sin(this.bobPhase * 2.4);
-        swayX = wob * 18;
-        lean = wob * 0.17;
-        headTilt = wob * 0.18;
-        leadGlove = { x: 48, y: -102, r: 27, smear: 0, angle: 0.2, powerColor: "#fde047" };
-        rearGlove = { x: -4, y: -108, r: 26, smear: 0, angle: -0.1, powerColor: "#fde047" };
-        expression = "dizzy";
-      } else if (this.pose === "victory") {
-        bobY = Math.abs(Math.sin(this.bobPhase * 1.9)) * -20;
-        leadGlove = { x: 64, y: -276 + Math.sin(this.bobPhase * 3.2) * 8, r: 30, smear: 0, angle: -1.1, powerColor: "#fde047" };
-        rearGlove = { x: -42, y: -272 - Math.sin(this.bobPhase * 3.2) * 8, r: 30, smear: 0, angle: -1.8, powerColor: "#fde047" };
-        expression = "happy";
-      } else if (this.pose === "ko") {
-        const k = this.koProgress;
-        const ease = 1 - Math.pow(1 - k, 3);
-        swayX = -114 * ease;
-        offsetY = 38 * ease;
-        lean = -1.48 * ease;
-        bobY = 0;
-        leadGlove = { x: 44, y: -120, r: 27, smear: 0, angle: 0, powerColor: "#fb7185" };
-        rearGlove = { x: -24, y: -135, r: 27, smear: 0, angle: 0, powerColor: "#fb7185" };
-        expression = "ko";
-      }
+      const rearInFront =
+        this.pose === "heavy" ||
+        this.pose === "hook" ||
+        this.pose === "uppercut" ||
+        this.pose === "victory" ||
+        this.pose === "windup_hook" ||
+        this.pose === "windup_uppercut";
 
       // Keep visual anchor strictly inside perspective ring ropes even during slip/hurt/KO
       const visualEdges = getRingEdgesAtY(this.baseY, 68);
@@ -918,14 +1167,21 @@
         this.drawLegs(ctx, 0, 0);
       }
 
-      // Rear arm (behind torso)
-      this.drawArm(ctx, -18 + rearShoulderOffset * 0.6, -176, rearGlove.x, rearGlove.y, true);
+      // Rear arm drawn behind torso when tucked/idle so foreground chest overlaps naturally
+      if (!rearInFront) {
+        this.drawArm(ctx, -18 + rearShoulderOffset * 0.6, -176, rearGlove.x, rearGlove.y, true);
+      }
 
       // Shorts & waist belt
       this.drawShorts(ctx);
 
-      // Muscular torso with overhead rim light
+      // Muscular torso with breathing / hit squash-and-stretch
+      ctx.save();
+      ctx.translate(0, -142);
+      ctx.scale(a.torsoScaleX, a.torsoScaleY);
+      ctx.translate(0, 142);
       this.drawTorso(ctx);
+      ctx.restore();
 
       // Expressive head & dynamic headband
       ctx.save();
@@ -935,15 +1191,10 @@
       this.drawHead(ctx, expression, headTailWhip);
       ctx.restore();
 
-      // Rear glove layer ordering
-      if (
-        this.pose === "heavy" ||
-        this.pose === "hook" ||
-        this.pose === "uppercut" ||
-        this.pose === "victory" ||
-        this.pose === "windup_hook" ||
-        this.pose === "windup_uppercut"
-      ) {
+      // Rear glove layer — fully connected shoulder + arm + glove in front on power swings!
+      if (rearInFront) {
+        this.drawShoulder(ctx, -16 + rearShoulderOffset * 0.55, -182);
+        this.drawArm(ctx, -16 + rearShoulderOffset * 0.55, -176, rearGlove.x, rearGlove.y, false);
         this.drawGlove(ctx, rearGlove.x, rearGlove.y, rearGlove.r, rearGlove.smear, false, rearGlove.angle, rearGlove.powerColor);
       } else {
         this.drawGlove(ctx, rearGlove.x, rearGlove.y, rearGlove.r, 0, true, rearGlove.angle, rearGlove.powerColor);
@@ -954,8 +1205,21 @@
       this.drawArm(ctx, 18 + leadShoulderOffset * 0.55, -176, leadGlove.x, leadGlove.y, false);
       this.drawGlove(ctx, leadGlove.x, leadGlove.y, leadGlove.r, leadGlove.smear, false, leadGlove.angle, leadGlove.powerColor);
 
-      // Pose-specific visual accents (crisp attack streaks & blocking shield!)
+      // Pose-specific visual accents (crisp attack streaks, blocking shield, sweat!)
       this.drawPoseAccents(ctx, punchCurve, isPlayer);
+
+      // Local hit sweat droplets flying from the temple/jaw
+      if (this.sweatDrops.length > 0) {
+        ctx.save();
+        this.sweatDrops.forEach((d) => {
+          ctx.globalAlpha = clamp(d.life / d.maxLife, 0, 1);
+          ctx.fillStyle = "#e0f2fe";
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
 
       // Dizzy stars when staggered
       if (this.pose === "stagger") {
@@ -982,24 +1246,47 @@
     }
 
     drawPoseAccents(ctx, punchCurve, isPlayer) {
-      // High-visibility kinetic guard shield arc while blocking
+      // High-visibility kinetic guard shield arc while blocking (+ impact ripple on blocked punch!)
       if (this.pose === "block") {
         ctx.save();
-        const shieldColor = isPlayer ? "#38bdf8" : "#fb7185";
+        const impact = this.blockImpact;
+        const shieldColor = impact > 0.2 ? "#ffffff" : isPlayer ? "#38bdf8" : "#fb7185";
+        const pulse = 0.5 + 0.5 * Math.sin(this.bobPhase * 6);
+        const rOuter = 54 + impact * 12 + pulse * 2;
         ctx.strokeStyle = shieldColor;
-        ctx.lineWidth = 8;
-        ctx.shadowColor = shieldColor;
-        ctx.shadowBlur = 18;
-        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 8 + impact * 6;
+        ctx.shadowColor = isPlayer ? "#38bdf8" : "#fb7185";
+        ctx.shadowBlur = 18 + impact * 20;
+        ctx.globalAlpha = 0.85 + impact * 0.15;
         ctx.beginPath();
-        ctx.arc(64, -176, 54, -Math.PI * 0.44, Math.PI * 0.44);
+        ctx.arc(64, -176, rOuter, -Math.PI * 0.44, Math.PI * 0.44);
         ctx.stroke();
 
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(68, -176, 48, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.arc(68, -176, rOuter - 7, -Math.PI * 0.38, Math.PI * 0.38);
         ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      // Crisp hit-impact recoil arcs when hurt
+      if (this.pose === "hurt") {
+        ctx.save();
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 3.5;
+        ctx.globalAlpha = clamp(this.hitFlash / 0.18, 0.25, 0.9);
+        [
+          [32, -250, 56, -264],
+          [38, -230, 66, -232],
+          [32, -210, 54, -198],
+        ].forEach(([x1, y1, x2, y2]) => {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        });
         ctx.restore();
         return;
       }
@@ -3689,7 +3976,8 @@
       const defensePos = getCueAnchor(cue.type, this.player, this.enemy);
       if (isDefense) {
         const strikePose = cue.enemyAttack ? cue.enemyAttack.strikePose : "jab";
-        this.player.setPose(cue.type, 0.3);
+        this.player.setPose(cue.type, 0.32);
+        if (cue.type === "block") this.player.triggerBlockImpact(isPerfect ? 1.2 : 0.8);
         this.enemy.setPose(strikePose, strikePose === "uppercut" ? 0.38 : 0.3);
 
         if (isPerfect) {
@@ -3771,6 +4059,7 @@
         if (guardedHit) {
           this.player.hp = Math.max(0, this.player.hp - incomingDmg);
           this.player.hitFlash = 0.08;
+          this.player.triggerBlockImpact(1.0);
           this.audio.playBlockThud();
           this.vfx.spawnBurst(hitX, hitY, "#38bdf8", 12, 80, 240);
           this.vfx.addShake(7);
