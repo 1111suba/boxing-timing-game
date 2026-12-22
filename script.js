@@ -8,7 +8,7 @@
   const VIRTUAL_H = 720;
   const STORAGE_KEY = "ringside_game_v1";
 
-  // Single source of truth for ring geometry & future fighter movement bounds
+  // Single source of truth for ring geometry & dynamic fighter movement bounds
   const RING_BOUNDS = {
     backLeft: 205,
     backRight: 1075,
@@ -17,13 +17,47 @@
     backY: 392,
     frontY: 632,
     floorY: 590,
-    minFighterX: 250,
-    maxFighterX: 1030,
+    minFighterY: 472,
+    maxFighterY: 604,
+    sidePadding: 118,
+    minFighterGap: 250,
+    maxFighterGap: 680,
+    playerStartX: 470,
+    enemyStartX: 810,
+    minFighterX: 177,
+    maxFighterX: 1103,
     centerX: VIRTUAL_W * 0.5,
     ropeYs: [286, 336, 386],
     ropeColors: ["#ef4444", "#f8fafc", "#3b82f6"],
     frontRopeYs: [342, 422, 502],
   };
+
+  /**
+   * Compute exact perspective mat left/right edges and safe fighter X bounds at depth y.
+   */
+  function getRingEdgesAtY(y = RING_BOUNDS.floorY, padding = RING_BOUNDS.sidePadding) {
+    const safeY = clamp(y, RING_BOUNDS.minFighterY, RING_BOUNDS.maxFighterY);
+    const t = (safeY - RING_BOUNDS.backY) / (RING_BOUNDS.frontY - RING_BOUNDS.backY);
+    const left = lerp(RING_BOUNDS.backLeft, RING_BOUNDS.frontLeft, t);
+    const right = lerp(RING_BOUNDS.backRight, RING_BOUNDS.frontRight, t);
+    return {
+      left,
+      right,
+      minX: left + padding,
+      maxX: right - padding,
+    };
+  }
+
+  /**
+   * Compute the dynamic action-cue / impact world coordinate anchored to the active boxer.
+   */
+  function getCueAnchor(type, player, enemy) {
+    if (type === "jab") return { x: enemy.baseX - 60, y: enemy.baseY - 275 };
+    if (type === "heavy") return { x: enemy.baseX - 50, y: enemy.baseY - 240 };
+    if (type === "counter") return { x: enemy.baseX - 65, y: enemy.baseY - 280 };
+    if (type === "block") return { x: player.baseX + 55, y: player.baseY - 265 };
+    return { x: player.baseX + 45, y: player.baseY - 300 }; // slip
+  }
 
   // Safe rounded-rectangle helper for browsers without CanvasRenderingContext2D.roundRect
   function roundRectPath(ctx, x, y, w, h, r) {
@@ -379,13 +413,18 @@
     constructor(options) {
       this.id = options.id;
       this.side = options.side; // 1 = faces right (player), -1 = faces left (enemy)
+      this.homeX = options.x;
+      this.homeY = options.y;
       this.baseX = options.x;
       this.baseY = options.y;
-      // Extension hooks for future phases (movement, blocking, counterattacks)
+      // Extension hooks for movement, blocking, and counterattacks
       this.vx = 0;
+      this.vy = 0;
       this.moveSpeed = options.moveSpeed || 280;
-      this.minX = options.minX ?? RING_BOUNDS.minFighterX;
-      this.maxX = options.maxX ?? RING_BOUNDS.maxFighterX;
+      const startEdges = getRingEdgesAtY(this.baseY);
+      this.minX = options.minX ?? startEdges.minX;
+      this.maxX = options.maxX ?? startEdges.maxX;
+      this.hitRopes = false;
       this.guardActive = false;
       this.counterReady = false;
       this.colors = options.colors;
@@ -408,7 +447,11 @@
       this.hp = maxHp;
       this.stamina = 100;
       this.stagger = 0;
+      this.baseX = this.homeX;
+      this.baseY = this.homeY;
       this.vx = 0;
+      this.vy = 0;
+      this.hitRopes = false;
       this.guardActive = false;
       this.counterReady = false;
       this.pose = "idle";
@@ -418,13 +461,41 @@
     }
 
     /**
-     * Future-phase hook: horizontal footwork movement clamped inside the ring.
+     * Horizontal footwork movement clamped inside the perspective ring boundaries
+     * (and optionally prevented from overlapping an opponent).
      * @param {number} direction - -1 (left), 0 (idle), or +1 (right)
      * @param {number} dt - delta time in seconds
+     * @param {Fighter|null} opponent - optional opposing fighter for collision separation
      */
-    move(direction, dt) {
-      this.vx = direction * this.moveSpeed;
-      this.baseX = clamp(this.baseX + this.vx * dt, this.minX, this.maxX);
+    move(direction, dt, opponent = null) {
+      const edges = getRingEdgesAtY(this.baseY);
+      let minX = Math.max(edges.minX, this.minX);
+      let maxX = Math.min(edges.maxX, this.maxX);
+
+      if (opponent) {
+        if (this.side >= 0) {
+          maxX = Math.min(maxX, opponent.baseX - RING_BOUNDS.minFighterGap);
+        } else {
+          minX = Math.max(minX, opponent.baseX + RING_BOUNDS.minFighterGap);
+        }
+      }
+
+      const rawX = this.baseX + direction * this.moveSpeed * dt;
+      const clampedX = clamp(rawX, minX, maxX);
+      this.hitRopes = clampedX <= edges.minX + 0.5 || clampedX >= edges.maxX - 0.5;
+      this.vx = dt > 0 ? (clampedX - this.baseX) / dt : 0;
+      this.baseX = clampedX;
+    }
+
+    /** Clamp fighter feet inside the valid perspective ring area (safe against any offset). */
+    clampInsideRing() {
+      this.baseY = clamp(this.baseY, RING_BOUNDS.minFighterY, RING_BOUNDS.maxFighterY);
+      const edges = getRingEdgesAtY(this.baseY);
+      this.minX = edges.minX;
+      this.maxX = edges.maxX;
+      const prevX = this.baseX;
+      this.baseX = clamp(this.baseX, edges.minX, edges.maxX);
+      this.hitRopes = this.baseX !== prevX || this.baseX <= edges.minX + 0.5 || this.baseX >= edges.maxX - 0.5;
     }
 
     /** Future-phase hook: query whether fighter is currently in a defensive block. */
@@ -631,7 +702,9 @@
         expression = "ko";
       }
 
-      const x = this.baseX + swayX * dir;
+      // Keep visual anchor strictly inside perspective ring ropes even during slip/hurt/KO
+      const visualEdges = getRingEdgesAtY(this.baseY, 68);
+      const x = clamp(this.baseX + swayX * dir, visualEdges.minX, visualEdges.maxX);
       const y = this.baseY + bobY + offsetY;
 
       // Subtle glowing ring marker under the player boxer for instant visual clarity
@@ -1623,9 +1696,9 @@
       // Subtle warm atmospheric arena vignette
       this.drawVignette(ctx);
 
-      // Active timing ring cue (drawn crisp above fighters)
+      // Active timing ring cue (drawn crisp above fighters, dynamically anchored!)
       if (game.activeCue && game.mode === "fight") {
-        this.drawTimingCue(ctx, game.activeCue, game.diff);
+        this.drawTimingCue(ctx, game.activeCue, game.diff, game.player, game.enemy);
       }
 
       // World VFX & impact screen flash
@@ -2342,10 +2415,11 @@
       ctx.fillRect(x - 25, topY + height - 10, 50, 2.5);
     }
 
-    drawTimingCue(ctx, cue, diff) {
+    drawTimingCue(ctx, cue, diff, player, enemy) {
       const meta = ACTION_META[cue.type];
-      const x = meta.x;
-      const y = meta.y;
+      const anchor = getCueAnchor(cue.type, player, enemy);
+      const x = clamp(anchor.x, 120, VIRTUAL_W - 120);
+      const y = clamp(anchor.y, 130, 520);
       const targetR = 46;
       const outerR = targetR + clamp(1 - cue.progress, -0.35, 1) * 108;
 
@@ -2411,8 +2485,8 @@
       this.player = new Fighter({
         id: "player",
         side: 1,
-        x: 470,
-        y: 590,
+        x: RING_BOUNDS.playerStartX,
+        y: RING_BOUNDS.floorY,
         maxHp: 100,
         colors: {
           skin: "#e8b48a",
@@ -2431,8 +2505,8 @@
       this.enemy = new Fighter({
         id: "enemy",
         side: -1,
-        x: 810,
-        y: 590,
+        x: RING_BOUNDS.enemyStartX,
+        y: RING_BOUNDS.floorY,
         maxHp: 240,
         colors: {
           skin: "#c68b63",
@@ -2702,6 +2776,13 @@
       this.introTimer = 1.15;
       this.mode = "intro";
 
+      // Reset fighters to their corner starting spots each round
+      this.player.baseX = RING_BOUNDS.playerStartX;
+      this.player.baseY = RING_BOUNDS.floorY;
+      this.enemy.baseX = RING_BOUNDS.enemyStartX;
+      this.enemy.baseY = RING_BOUNDS.floorY;
+      this.enforceRingBounds();
+
       // Small corner recovery between rounds
       if (roundNum > 1) {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 16);
@@ -2825,6 +2906,7 @@
 
       const mult = 1 + Math.min(this.combo, 12) * 0.1;
 
+      const defensePos = getCueAnchor(cue.type, this.player, this.enemy);
       if (isDefense) {
         this.player.setPose(cue.type, 0.3);
         this.enemy.setPose(Math.random() < 0.5 ? "jab" : "heavy", 0.28);
@@ -2836,19 +2918,19 @@
           this.enemy.setPose("stagger", 1.45);
           this.forceCounterNext = true; // Guarantee golden counter uppercut!
           this.score += Math.round(180 * mult);
-          this.vfx.spawnBurst(560, 320, "#fde047", 22);
-          this.vfx.spawnRing(560, 320, "#fde047", 130);
+          this.vfx.spawnBurst(defensePos.x + 25, defensePos.y, "#fde047", 22);
+          this.vfx.spawnRing(defensePos.x + 25, defensePos.y, "#fde047", 130);
           this.vfx.addFlash("#fde047", 0.18);
           this.vfx.addShake(11);
           this.hitstopTimer = 0.05;
-          this.vfx.spawnPopup(560, 260, cue.type === "slip" ? "PERFECT SLIP!" : "PARRY!", "#fde047", 1.15);
+          this.vfx.spawnPopup(defensePos.x + 25, defensePos.y - 60, cue.type === "slip" ? "PERFECT SLIP!" : "PARRY!", "#fde047", 1.15);
           this.renderer.exciteCrowd(0.75);
         } else {
           this.audio.playBlockThud();
           this.enemy.stagger = Math.min(100, this.enemy.stagger + 22);
           this.score += Math.round(90 * mult);
-          this.vfx.spawnBurst(545, 325, "#38bdf8", 10, 80, 240);
-          this.vfx.spawnPopup(545, 270, cue.type === "slip" ? "SLIP!" : "BLOCKED", "#38bdf8", 0.92);
+          this.vfx.spawnBurst(defensePos.x + 20, defensePos.y, "#38bdf8", 10, 80, 240);
+          this.vfx.spawnPopup(defensePos.x + 20, defensePos.y - 55, cue.type === "slip" ? "SLIP!" : "BLOCKED", "#38bdf8", 0.92);
         }
       } else {
         // Offensive strike: jab / heavy / counter uppercut
@@ -2864,8 +2946,9 @@
 
         this.score += Math.round((isCounter ? 280 : cue.type === "heavy" ? 160 : 110) * (isPerfect ? 1.45 : 1) * mult);
 
-        const impactX = 760;
-        const impactY = isCounter ? 300 : 325;
+        const impactAnchor = getCueAnchor(cue.type, this.player, this.enemy);
+        const impactX = impactAnchor.x + 10;
+        const impactY = isCounter ? this.enemy.baseY - 290 : this.enemy.baseY - 265;
         this.audio.playPunch(isCounter || (isPerfect && cue.type === "heavy") ? "crit" : cue.type === "heavy" ? "heavy" : "light");
         this.vfx.spawnBurst(impactX, impactY, isPerfect ? "#fde047" : "#38bdf8", isCounter ? 30 : isPerfect ? 22 : 12);
         this.vfx.spawnRing(impactX, impactY, isPerfect ? "#fde047" : "#7dd3fc", isCounter ? 165 : 110);
@@ -2897,19 +2980,21 @@
 
       if (isDefense) {
         // Enemy lands the shot!
+        const hitX = this.player.baseX + 45;
+        const hitY = this.player.baseY - 265;
         this.enemy.setPose("heavy", 0.3);
         this.player.takeDamage(this.diff.enemyDamage);
         this.audio.playPunch("heavy");
-        this.vfx.spawnBurst(515, 325, "#f43f5e", 18);
+        this.vfx.spawnBurst(hitX, hitY, "#f43f5e", 18);
         this.vfx.addFlash("#f43f5e", 0.26);
         this.vfx.addShake(15);
         this.vfx.addRopeBounce(9);
-        this.vfx.spawnPopup(515, 255, `-${this.diff.enemyDamage}`, "#fb7185", 1.1);
+        this.vfx.spawnPopup(hitX, hitY - 70, `-${this.diff.enemyDamage}`, "#fb7185", 1.1);
         this.renderer.exciteCrowd(0.4);
       } else {
         this.audio.playBlockThud();
         this.player.stamina = Math.max(0, this.player.stamina - 8);
-        this.vfx.spawnPopup(730, 260, label, "#fb7185", 0.9);
+        this.vfx.spawnPopup(this.enemy.baseX - 80, this.enemy.baseY - 330, label, "#fb7185", 0.9);
       }
 
       this.activeCue = null;
@@ -3087,11 +3172,51 @@
     }
 
     /**
+     * Enforce perspective ring boundaries, minimum boxer separation, and facing direction.
+     */
+    enforceRingBounds() {
+      this.player.clampInsideRing();
+      this.enemy.clampInsideRing();
+
+      // Prevent boxers from overlapping or passing through each other
+      const gap = this.enemy.baseX - this.player.baseX;
+      if (gap < RING_BOUNDS.minFighterGap) {
+        const push = (RING_BOUNDS.minFighterGap - gap) * 0.5;
+        this.player.baseX -= push;
+        this.enemy.baseX += push;
+        this.player.clampInsideRing();
+        this.enemy.clampInsideRing();
+
+        // If one boxer is pinned against the ropes, push the other out to preserve gap
+        const finalGap = this.enemy.baseX - this.player.baseX;
+        if (finalGap < RING_BOUNDS.minFighterGap) {
+          const deficit = RING_BOUNDS.minFighterGap - finalGap;
+          if (this.player.hitRopes && !this.enemy.hitRopes) {
+            this.enemy.baseX += deficit;
+            this.enemy.clampInsideRing();
+          } else if (this.enemy.hitRopes && !this.player.hitRopes) {
+            this.player.baseX -= deficit;
+            this.player.clampInsideRing();
+          }
+        }
+      }
+
+      // Gentle rope rebound feel if pushed hard against the corner ropes
+      if (this.player.hitRopes || this.enemy.hitRopes) {
+        this.vfx.addRopeBounce(3.5);
+      }
+
+      // Keep both boxers facing each other cleanly
+      this.player.side = this.player.baseX <= this.enemy.baseX ? 1 : -1;
+      this.enemy.side = -this.player.side;
+    }
+
+    /**
      * Future-phase hook: continuous player footwork / positioning inside RING_BOUNDS.
-     * Override or extend when adding free left/right movement.
+     * Example: this.player.move(inputDir, dt, this.enemy);
      */
     updatePlayerMovement(_dt) {
-      // Ready for Phase 2 footwork (e.g. this.player.move(inputDir, dt))
+      // Ready for Phase 2 footwork while boundaries stay enforced every frame
     }
 
     /**
@@ -3157,8 +3282,9 @@
         return;
       }
 
-      // Modular phase hooks for movement, opponent AI, and combat cues
+      // Modular phase hooks for movement, ring boundaries, and opponent AI
       this.updatePlayerMovement(dt);
+      this.enforceRingBounds();
       this.updateOpponentAI(dt);
 
       this.updateHUD();
