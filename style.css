@@ -708,6 +708,107 @@ kbd {
   letter-spacing: 0.12em;
 }
 
+.title-help-btn {
+  margin-top: 10px;
+}
+
+.instructions-card {
+  width: min(100%, 500px);
+  text-align: left;
+}
+
+.instructions-card .modal-badge,
+.instructions-card h2 {
+  text-align: center;
+  display: block;
+}
+
+.instructions-card .modal-badge {
+  display: table;
+  margin: 0 auto 10px;
+}
+
+.badge-help {
+  background: rgba(56, 189, 248, 0.18);
+  color: var(--blue);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+.instructions-intro {
+  margin: 0 0 14px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.txt-gold {
+  color: var(--gold);
+}
+
+.txt-green {
+  color: #4ade80;
+}
+
+.instructions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.inst-row {
+  --row-accent: var(--blue);
+  display: grid;
+  grid-template-columns: 72px 104px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--row-accent);
+}
+
+.inst-jab { --row-accent: #38bdf8; }
+.inst-heavy { --row-accent: #facc15; }
+.inst-block { --row-accent: #f43f5e; }
+.inst-slip { --row-accent: #a78bfa; }
+
+.inst-tag {
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--row-accent);
+}
+
+.inst-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.inst-desc {
+  font-size: 0.82rem;
+  color: var(--text);
+}
+
+.instructions-tip {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.instructions-tip strong {
+  color: var(--text);
+}
+
 .modal-actions {
   display: flex;
   flex-direction: column;
@@ -885,5 +986,14 @@ kbd {
 
   .diff-btn span {
     font-size: 0.62rem;
+  }
+
+  .inst-row {
+    grid-template-columns: 64px 1fr;
+    gap: 4px 8px;
+  }
+
+  .inst-desc {
+    grid-column: 1 / -1;
   }
 }

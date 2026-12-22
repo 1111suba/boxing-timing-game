@@ -38,6 +38,9 @@
           <span id="hud-round" class="hud-round">R1 / 3</span>
         </div>
         <div class="hud-mini-actions">
+          <button id="btn-help" class="hud-icon-btn" type="button" title="How to Play (H)" aria-label="How to play">
+            <span aria-hidden="true" style="font-weight:900;font-size:0.9rem;line-height:1;">?</span>
+          </button>
           <button id="btn-pause" class="hud-icon-btn" type="button" title="Pause (P / Esc)" aria-label="Pause game">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
               <rect x="6" y="4" width="4" height="16" rx="1"></rect>
@@ -126,6 +129,10 @@
             <span>ENTER THE RING</span>
           </button>
 
+          <button id="btn-how-to-play" class="ghost-btn title-help-btn" type="button">
+            How to Play
+          </button>
+
           <div class="best-score-line">
             Best Score: <strong id="best-score-value">0</strong>
           </div>
@@ -136,6 +143,51 @@
             <span><kbd>S</kbd>/<kbd>L</kbd> Block</span>
             <span><kbd>W</kbd>/<kbd>I</kbd> Slip</span>
           </div>
+        </div>
+      </section>
+
+      <!-- INSTRUCTIONS / HOW TO PLAY OVERLAY -->
+      <section id="overlay-instructions" class="overlay" aria-label="How to play instructions">
+        <div class="modal-card instructions-card">
+          <div class="modal-badge badge-help">HOW TO PLAY</div>
+          <h2>Rules of the Ring</h2>
+
+          <p class="instructions-intro">
+            Press the matching key or bottom button right when the shrinking ring hits the circle —
+            <strong class="txt-gold">gold (NOW!)</strong> for <strong>PERFECT</strong>,
+            <strong class="txt-green">green</strong> for <strong>GOOD</strong>.
+          </p>
+
+          <div class="instructions-list">
+            <div class="inst-row inst-jab">
+              <span class="inst-tag">JAB</span>
+              <span class="inst-keys"><kbd>A</kbd> <kbd>J</kbd> <kbd>←</kbd></span>
+              <span class="inst-desc">Fast punch to build combos</span>
+            </div>
+            <div class="inst-row inst-heavy">
+              <span class="inst-tag">HEAVY</span>
+              <span class="inst-keys"><kbd>D</kbd> <kbd>K</kbd> <kbd>→</kbd></span>
+              <span class="inst-desc">Power shot &amp; Counter Uppercut</span>
+            </div>
+            <div class="inst-row inst-block">
+              <span class="inst-tag">BLOCK</span>
+              <span class="inst-keys"><kbd>S</kbd> <kbd>L</kbd> <kbd>↓</kbd></span>
+              <span class="inst-desc">Stop incoming <strong>JAB!</strong></span>
+            </div>
+            <div class="inst-row inst-slip">
+              <span class="inst-tag">SLIP</span>
+              <span class="inst-keys"><kbd>W</kbd> <kbd>I</kbd> <kbd>↑</kbd></span>
+              <span class="inst-desc">Dodge <strong>HOOK!</strong> &amp; <strong>UPPERCUT!</strong></span>
+            </div>
+          </div>
+
+          <p class="instructions-tip">
+            Tip: Watch the <strong>! warning badge</strong> and bottom timing bar. A <strong>Perfect Block or Slip</strong> staggers your rival for a huge counter uppercut!
+          </p>
+
+          <button id="btn-close-instructions" class="cta-btn" type="button">
+            <span>GOT IT</span>
+          </button>
         </div>
       </section>
 

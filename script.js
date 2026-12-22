@@ -3067,6 +3067,8 @@
       this.forceCounterNext = false;
       this.hitstopTimer = 0;
       this.gameoverTimeout = null;
+      this.instructionsOpen = false;
+      this.instructionsReturnMode = "title";
       this.lastFrameTime = performance.now();
 
       this.dom = this.cacheDom();
@@ -3095,10 +3097,14 @@
         hudPhase: document.getElementById("hud-phase"),
         hudTimer: document.getElementById("hud-timer"),
         hudRound: document.getElementById("hud-round"),
+        btnHelp: document.getElementById("btn-help"),
+        btnHowToPlay: document.getElementById("btn-how-to-play"),
+        btnCloseInstructions: document.getElementById("btn-close-instructions"),
         btnPause: document.getElementById("btn-pause"),
         btnMute: document.getElementById("btn-mute"),
         btnFullscreen: document.getElementById("btn-fullscreen"),
         overlayTitle: document.getElementById("overlay-title"),
+        overlayInstructions: document.getElementById("overlay-instructions"),
         overlayRest: document.getElementById("overlay-rest"),
         overlayPause: document.getElementById("overlay-pause"),
         overlayGameover: document.getElementById("overlay-gameover"),
@@ -3157,6 +3163,9 @@
       });
 
       this.dom.btnPlay.addEventListener("click", () => this.startMatch());
+      this.dom.btnHelp.addEventListener("click", () => this.toggleInstructions());
+      this.dom.btnHowToPlay.addEventListener("click", () => this.openInstructions());
+      this.dom.btnCloseInstructions.addEventListener("click", () => this.closeInstructions());
       this.dom.btnRematch.addEventListener("click", () => this.startMatch());
       this.dom.btnRestartPause.addEventListener("click", () => this.startMatch());
       this.dom.btnNextRound.addEventListener("click", () => this.beginRound(this.round + 1));
@@ -3198,7 +3207,17 @@
           this.toggleFullscreen();
           return;
         }
+        if (k === "h") {
+          e.preventDefault();
+          this.toggleInstructions();
+          return;
+        }
         if (k === "p" || k === "escape") {
+          if (this.instructionsOpen) {
+            e.preventDefault();
+            this.closeInstructions();
+            return;
+          }
           if (this.mode === "fight" || this.mode === "pause") {
             e.preventDefault();
             this.togglePause();
@@ -3206,6 +3225,11 @@
           return;
         }
         if (k === "enter" || e.code === "Space") {
+          if (this.instructionsOpen) {
+            e.preventDefault();
+            this.closeInstructions();
+            return;
+          }
           if (this.mode === "title" || this.mode === "gameover") {
             e.preventDefault();
             this.startMatch();
@@ -3254,8 +3278,44 @@
       }
     }
 
+    openInstructions() {
+      if (this.instructionsOpen) return;
+      this.instructionsOpen = true;
+      this.instructionsReturnMode = this.mode;
+      if (this.mode === "fight") {
+        this.mode = "pause";
+        this.updateHUD();
+      }
+      this.showOverlay("instructions");
+    }
+
+    closeInstructions() {
+      if (!this.instructionsOpen) return;
+      this.instructionsOpen = false;
+      const prev = this.instructionsReturnMode;
+      if (prev === "fight") {
+        this.mode = "fight";
+        this.lastFrameTime = performance.now();
+        this.showOverlay("none");
+        this.updateHUD();
+      } else if (prev === "title" || prev === "rest" || prev === "pause" || prev === "gameover") {
+        this.showOverlay(prev);
+      } else {
+        this.showOverlay("none");
+      }
+    }
+
+    toggleInstructions() {
+      if (this.instructionsOpen) {
+        this.closeInstructions();
+      } else {
+        this.openInstructions();
+      }
+    }
+
     showOverlay(name) {
       this.dom.overlayTitle.classList.toggle("overlay-visible", name === "title");
+      this.dom.overlayInstructions.classList.toggle("overlay-visible", name === "instructions");
       this.dom.overlayRest.classList.toggle("overlay-visible", name === "rest");
       this.dom.overlayPause.classList.toggle("overlay-visible", name === "pause");
       this.dom.overlayGameover.classList.toggle("overlay-visible", name === "gameover");
@@ -3330,6 +3390,10 @@
     }
 
     togglePause() {
+      if (this.instructionsOpen) {
+        this.closeInstructions();
+        return;
+      }
       if (this.mode === "fight") {
         this.mode = "pause";
         this.showOverlay("pause");
