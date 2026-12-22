@@ -1145,21 +1145,42 @@
       this.viewport = { width: VIRTUAL_W, height: VIRTUAL_H, scale: 1, offsetX: 0, offsetY: 0 };
       this.time = 0;
       this.crowdExcitement = 0;
-      this.crowdSeeds = Array.from({ length: 56 }, (_, i) => ({
-        x: -140 + (i / 55) * (VIRTUAL_W + 280) + rand(-12, 12),
+      this.crowdSeeds = Array.from({ length: 78 }, (_, i) => ({
+        x: -180 + (i / 77) * (VIRTUAL_W + 360) + rand(-10, 10),
         row: i % 3,
-        scale: rand(0.84, 1.18),
+        scale: rand(0.8, 1.18),
         phase: rand(0, Math.PI * 2),
-        hue: i % 3 === 0 ? "#182236" : i % 3 === 1 ? "#12192a" : "#0e1524",
+        cheerStyle: i % 4, // 0 = steady cheer, 1 = wave arms, 2 = phone light, 3 = bounce
+        hue: i % 3 === 0 ? "#1b2842" : i % 3 === 1 ? "#141f35" : "#0e1729",
+        rimColor:
+          i % 5 === 0
+            ? "rgba(56, 189, 248, 0.28)"
+            : i % 5 === 2
+              ? "rgba(244, 63, 94, 0.26)"
+              : "rgba(255, 246, 210, 0.16)",
+        hasPhone: i % 9 === 0,
       }));
-      this.dustMotes = Array.from({ length: 28 }, () => ({
-        x: rand(120, VIRTUAL_W - 120),
-        y: rand(70, 560),
-        r: rand(1.1, 2.7),
-        vy: rand(-14, -4),
-        drift: rand(0.4, 1.4),
+      this.fanSigns = [
+        { x: 140, y: 232, text: "GO!", bg: "#0284c7", tilt: -0.09, phase: 0.4 },
+        { x: 350, y: 212, text: "KO!", bg: "#facc15", tilt: 0.08, phase: 1.9, ink: "#111827" },
+        { x: 940, y: 214, text: "WIN!", bg: "#f43f5e", tilt: -0.06, phase: 3.1 },
+        { x: 1145, y: 236, text: "JAB!", bg: "#38bdf8", tilt: 0.07, phase: 4.5, ink: "#08121f" },
+      ];
+      this.dustMotes = Array.from({ length: 38 }, () => ({
+        x: rand(100, VIRTUAL_W - 100),
+        y: rand(60, 580),
+        r: rand(1.1, 2.9),
+        vy: rand(-16, -4),
+        drift: rand(0.4, 1.5),
         phase: rand(0, Math.PI * 2),
-        alpha: rand(0.12, 0.38),
+        alpha: rand(0.14, 0.44),
+      }));
+      this.bokehLights = Array.from({ length: 22 }, (_, i) => ({
+        x: -120 + (i / 21) * (VIRTUAL_W + 240) + rand(-18, 18),
+        y: rand(86, 198),
+        r: rand(3, 6.5),
+        phase: rand(0, Math.PI * 2),
+        color: i % 3 === 0 ? "#fde047" : i % 3 === 1 ? "#38bdf8" : "#fb7185",
       }));
       this.flashBulbs = [];
       this.matPattern = this.createMatPattern();
@@ -1295,8 +1316,14 @@
       game.enemy.draw(ctx);
       game.player.draw(ctx);
 
+      // Foreground frame turnbuckle silhouettes for 3D depth
+      this.drawForegroundPosts(ctx);
+
       // Subtle floating dust motes catching the ring lights
       this.drawDustMotes(ctx);
+
+      // Subtle warm atmospheric arena vignette
+      this.drawVignette(ctx);
 
       // Active timing ring cue (drawn crisp above fighters)
       if (game.activeCue && game.mode === "fight") {
@@ -1314,140 +1341,343 @@
       // Extend dynamically beyond 0..VIRTUAL_W / 0..VIRTUAL_H for seamless fit on any aspect ratio
       const bleedX = Math.max(400, this.viewport.offsetX / this.viewport.scale + 80);
       const bleedY = Math.max(120, this.viewport.offsetY / this.viewport.scale + 80);
+
+      // Deep championship stadium sky / roof gradient
       const grad = ctx.createLinearGradient(0, -bleedY, 0, 500);
-      grad.addColorStop(0, "#05070e");
-      grad.addColorStop(0.5, "#0d1426");
-      grad.addColorStop(1, "#18243b");
+      grad.addColorStop(0, "#03050a");
+      grad.addColorStop(0.32, "#090f20");
+      grad.addColorStop(0.68, "#121d36");
+      grad.addColorStop(1, "#192847");
       ctx.fillStyle = grad;
       ctx.fillRect(-bleedX, -bleedY, VIRTUAL_W + bleedX * 2, VIRTUAL_H + bleedY * 2);
 
+      // Warm central arena mist / haze glow behind the ring
+      const haze = ctx.createRadialGradient(640, 260, 40, 640, 280, 680);
+      haze.addColorStop(0, "rgba(255, 244, 214, 0.12)");
+      haze.addColorStop(0.45, "rgba(56, 189, 248, 0.08)");
+      haze.addColorStop(0.75, "rgba(244, 63, 94, 0.05)");
+      haze.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = haze;
+      ctx.fillRect(-bleedX, -bleedY, VIRTUAL_W + bleedX * 2, VIRTUAL_H + bleedY * 2);
+
+      // Subtle architectural arena columns in the far upper bowl
+      ctx.fillStyle = "rgba(8, 13, 25, 0.55)";
+      [-140, 80, 300, 520, 760, 980, 1200, 1420].forEach((px) => {
+        ctx.fillRect(px - 18, -bleedY, 36, 260 + bleedY);
+      });
+
       // Distant hanging championship banners in the rafters
-      const bannerPositions = [180, 420, 860, 1100];
-      bannerPositions.forEach((bx, idx) => {
+      const bannerData = [
+        { x: 165, top: "#0284c7", bot: "#0369a1" },
+        { x: 385, top: "#1e293b", bot: "#0f172a" },
+        { x: 895, top: "#1e293b", bot: "#0f172a" },
+        { x: 1115, top: "#be123c", bot: "#9f1239" },
+      ];
+      bannerData.forEach((b) => {
         ctx.save();
-        ctx.fillStyle = idx % 2 === 0 ? "rgba(2, 132, 199, 0.14)" : "rgba(190, 18, 60, 0.14)";
-        ctx.fillRect(bx - 24, 0, 48, 128);
-        ctx.fillStyle = "rgba(250, 204, 21, 0.18)";
-        ctx.fillRect(bx - 24, 120, 48, 6);
+        const bg = ctx.createLinearGradient(b.x, 0, b.x, 148);
+        bg.addColorStop(0, b.top);
+        bg.addColorStop(1, b.bot);
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(b.x - 28, 0);
+        ctx.lineTo(b.x + 28, 0);
+        ctx.lineTo(b.x + 28, 132);
+        ctx.lineTo(b.x, 150);
+        ctx.lineTo(b.x - 28, 132);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.5)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
         ctx.restore();
       });
 
-      // Overhead steel lighting rig & glowing spot cans
-      ctx.fillStyle = "#0f172a";
-      ctx.fillRect(110, 20, VIRTUAL_W - 220, 18);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let x = 130; x < VIRTUAL_W - 130; x += 34) {
-        ctx.moveTo(x, 22);
-        ctx.lineTo(x + 17, 36);
-        ctx.lineTo(x + 34, 22);
-      }
-      ctx.stroke();
-
-      // Overhead truss suspension cables
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
-      ctx.lineWidth = 2;
-      [220, 640, 1060].forEach((cx) => {
+      // Soft sweeping upper stadium accent beams (royal blue & crimson)
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const sweep = Math.sin(this.time * 0.42) * 140;
+      const rearBeams = [
+        { x: 90, tx: 340 + sweep, c: "rgba(56, 189, 248, 0.085)" },
+        { x: 1190, tx: 940 - sweep, c: "rgba(244, 63, 94, 0.085)" },
+      ];
+      rearBeams.forEach((rb) => {
+        const bg = ctx.createLinearGradient(rb.x, 240, rb.tx, -40);
+        bg.addColorStop(0, rb.c);
+        bg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = bg;
         ctx.beginPath();
-        ctx.moveTo(cx, 0);
-        ctx.lineTo(cx, 22);
+        ctx.moveTo(rb.x - 24, 230);
+        ctx.lineTo(rb.x + 24, 230);
+        ctx.lineTo(rb.tx + 120, -60);
+        ctx.lineTo(rb.tx - 120, -60);
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.restore();
+
+      // Distant stadium bokeh lights along upper balcony
+      ctx.save();
+      this.bokehLights.forEach((bk) => {
+        const twinkle = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(this.time * 2.2 + bk.phase));
+        ctx.globalAlpha = twinkle;
+        ctx.fillStyle = bk.color;
+        ctx.beginPath();
+        ctx.arc(bk.x, bk.y, bk.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+
+      // Curved illuminated LED stadium fascia ribbon board
+      const ribbonY = 196;
+      ctx.fillStyle = "#080d1a";
+      ctx.fillRect(-bleedX, ribbonY, VIRTUAL_W + bleedX * 2, 24);
+
+      // Pulsing championship LED segments across the fascia
+      const segW = 72;
+      const scroll = (this.time * 38) % segW;
+      ctx.save();
+      for (let x = -bleedX - segW; x < VIRTUAL_W + bleedX + segW; x += segW) {
+        const idx = Math.floor((x + bleedX) / segW);
+        const pulse = 0.45 + 0.35 * Math.sin(this.time * 2.8 + idx * 0.7);
+        ctx.globalAlpha = pulse * (0.55 + this.crowdExcitement * 0.35);
+        ctx.fillStyle = idx % 3 === 0 ? "#38bdf8" : idx % 3 === 1 ? "#facc15" : "#f43f5e";
+        ctx.fillRect(x + scroll, ribbonY + 7, segW - 22, 8);
+      }
+      ctx.restore();
+
+      // Crisp upper & lower LED trim lines
+      ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.fillRect(-bleedX, ribbonY, VIRTUAL_W + bleedX * 2, 2);
+      ctx.fillStyle = "rgba(250, 204, 21, 0.28)";
+      ctx.fillRect(-bleedX, ribbonY + 22, VIRTUAL_W + bleedX * 2, 2);
+
+      // Overhead steel box-truss lighting chandelier above the ring
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.26)";
+      ctx.lineWidth = 2.5;
+      [200, 440, 840, 1080].forEach((cx) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, -bleedY);
+        ctx.lineTo(cx, 24);
         ctx.stroke();
       });
 
-      [250, 480, 640, 800, 1030].forEach((lx) => {
-        ctx.fillStyle = "#1e293b";
-        ctx.fillRect(lx - 22, 32, 44, 18);
-        ctx.fillStyle = "rgba(255, 248, 214, 0.94)";
-        ctx.beginPath();
-        ctx.ellipse(lx, 51, 17, 5.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      // Chandelier metallic box frame
+      const rigGrad = ctx.createLinearGradient(0, 18, 0, 42);
+      rigGrad.addColorStop(0, "#1e293b");
+      rigGrad.addColorStop(1, "#0b1120");
+      ctx.fillStyle = rigGrad;
+      ctx.fillRect(145, 20, VIRTUAL_W - 290, 20);
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.24)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(145, 20, VIRTUAL_W - 290, 20);
 
-      // Subtle arena stadium seating tier horizon
-      ctx.fillStyle = "rgba(6, 10, 20, 0.72)";
-      ctx.fillRect(-bleedX, 206, VIRTUAL_W + bleedX * 2, 22);
-      ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
-      ctx.fillRect(-bleedX, 226, VIRTUAL_W + bleedX * 2, 2);
+      // Cross diagonal truss bracing
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.18)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let x = 160; x < VIRTUAL_W - 180; x += 36) {
+        ctx.moveTo(x, 22);
+        ctx.lineTo(x + 18, 38);
+        ctx.lineTo(x + 36, 22);
+      }
+      ctx.stroke();
+
+      // Overhead glowing LED spot cans
+      const cans = [
+        { x: 240, c: "#7dd3fc" },
+        { x: 380, c: "#fef9c3" },
+        { x: 515, c: "#ffffff" },
+        { x: 640, c: "#fef08a" },
+        { x: 765, c: "#ffffff" },
+        { x: 900, c: "#fef9c3" },
+        { x: 1040, c: "#fda4af" },
+      ];
+      cans.forEach((can) => {
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(can.x - 20, 36, 40, 16);
+        ctx.save();
+        ctx.shadowColor = can.c;
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = can.c;
+        ctx.beginPath();
+        ctx.ellipse(can.x, 53, 16, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
     }
 
     drawCrowd(ctx) {
-      this.crowdSeeds.forEach((person) => {
-        const bounceAmp = 2.5 + this.crowdExcitement * 11;
-        const wave = Math.sin(this.time * (2.6 + this.crowdExcitement * 4) + person.phase);
-        const bounce = Math.abs(wave) * bounceAmp;
-        const yBase = 240 + person.row * 44 - bounce;
-        ctx.fillStyle = person.row === 2 ? "#0b1120" : person.hue;
+      const bleedX = Math.max(400, this.viewport.offsetX / this.viewport.scale + 80);
 
-        // Shoulders
+      // Back seating tier shadow backdrop
+      ctx.fillStyle = "rgba(6, 10, 20, 0.72)";
+      ctx.fillRect(-bleedX, 220, VIRTUAL_W + bleedX * 2, 185);
+
+      // Cheer wave energy (always gently alive, surges big on hits/combos!)
+      const cheerLevel = 0.22 + this.crowdExcitement;
+
+      this.crowdSeeds.forEach((person) => {
+        const speed = 2.6 + this.crowdExcitement * 4.5;
+        const wave = Math.sin(this.time * speed + person.phase);
+        const bounce = Math.abs(wave) * (2.5 + cheerLevel * 10);
+        const yBase = 240 + person.row * 44 - bounce;
+
+        // Back shoulders
+        ctx.fillStyle = person.hue;
         ctx.beginPath();
         ctx.ellipse(person.x, yBase + 46, 30 * person.scale, 38 * person.scale, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Excited raised hands when crowd pops
-        if (this.crowdExcitement > 0.35 && wave > 0.3) {
-          ctx.strokeStyle = ctx.fillStyle;
-          ctx.lineWidth = 8 * person.scale;
+        // Subtle rim-light arc along shoulders from ring lights
+        ctx.strokeStyle = person.rimColor;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(person.x, yBase + 44, 29 * person.scale, 34 * person.scale, 0, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+
+        // Cheering raised arms (lively clusters even at rest, full stadium eruption on big hits)
+        const raiseArms =
+          (person.cheerStyle === 1 && wave > 0.25) ||
+          (this.crowdExcitement > 0.25 && wave > 0.1) ||
+          this.crowdExcitement > 0.85;
+        if (raiseArms) {
+          const armSwing = Math.sin(this.time * 7 + person.phase) * 7;
+          ctx.strokeStyle = person.hue;
+          ctx.lineWidth = 7.5 * person.scale;
           ctx.lineCap = "round";
           ctx.beginPath();
           ctx.moveTo(person.x - 16 * person.scale, yBase + 22);
-          ctx.lineTo(person.x - 24 * person.scale, yBase - 12 - bounce * 0.4);
+          ctx.lineTo(person.x - 24 * person.scale + armSwing * 0.4, yBase - 14 - bounce * 0.4);
           ctx.moveTo(person.x + 16 * person.scale, yBase + 22);
-          ctx.lineTo(person.x + 24 * person.scale, yBase - 12 - bounce * 0.4);
+          ctx.lineTo(person.x + 24 * person.scale - armSwing * 0.4, yBase - 14 - bounce * 0.4);
           ctx.stroke();
         }
 
         // Head
+        ctx.fillStyle = person.hue;
         ctx.beginPath();
         ctx.arc(person.x, yBase, 14 * person.scale, 0, Math.PI * 2);
         ctx.fill();
+
+        // Subtle spotlight rim glint on head crown
+        ctx.strokeStyle = person.rimColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(person.x, yBase, 13.5 * person.scale, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+
+        // Occasional glowing phone light in the crowd
+        if (person.hasPhone && Math.sin(this.time * 3 + person.phase) > -0.1) {
+          ctx.save();
+          ctx.fillStyle = "rgba(224, 242, 254, 0.85)";
+          ctx.shadowColor = "#7dd3fc";
+          ctx.shadowBlur = 10;
+          ctx.fillRect(person.x + 18 * person.scale, yBase - 6, 4.5, 6.5);
+          ctx.restore();
+        }
       });
 
-      // Camera flash bulbs
+      // Cheering fan signs popping up when excitement rises
+      const signAlpha = clamp(0.18 + this.crowdExcitement * 0.72, 0.18, 0.96);
+      this.fanSigns.forEach((sign) => {
+        const bob = Math.sin(this.time * (4.4 + this.crowdExcitement * 4) + sign.phase) * (5 + this.crowdExcitement * 8);
+        ctx.save();
+        ctx.translate(sign.x, sign.y - Math.abs(bob) - this.crowdExcitement * 16);
+        ctx.rotate(sign.tilt + Math.sin(this.time * 3.2 + sign.phase) * 0.05);
+        ctx.globalAlpha = signAlpha;
+
+        ctx.fillStyle = sign.bg;
+        ctx.strokeStyle = "rgba(255,255,255,0.85)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        roundRectPath(ctx, -30, -16, 60, 32, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = sign.ink || "#ffffff";
+        ctx.font = "900 16px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(sign.text, 0, 1);
+        ctx.restore();
+      });
+
+      // Camera flash bulbs erupting around the bowl
       this.flashBulbs.forEach((fb) => {
         const a = fb.life / fb.maxLife;
-        const g = ctx.createRadialGradient(fb.x, fb.y, 1, fb.x, fb.y, 38);
+        ctx.save();
+        const g = ctx.createRadialGradient(fb.x, fb.y, 1, fb.x, fb.y, 44);
         g.addColorStop(0, `rgba(255,255,255,${a})`);
+        g.addColorStop(0.35, `rgba(224,242,254,${a * 0.5})`);
         g.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(fb.x, fb.y, 38, 0, Math.PI * 2);
+        ctx.arc(fb.x, fb.y, 44, 0, Math.PI * 2);
         ctx.fill();
+        // Crisp star glint cross
+        ctx.strokeStyle = `rgba(255,255,255,${a * 0.9})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fb.x - 16 * a, fb.y);
+        ctx.lineTo(fb.x + 16 * a, fb.y);
+        ctx.moveTo(fb.x, fb.y - 16 * a);
+        ctx.lineTo(fb.x, fb.y + 16 * a);
+        ctx.stroke();
+        ctx.restore();
       });
     }
 
     drawSpotlights(ctx) {
-      const sway = Math.sin(this.time * 0.52) * 32;
+      const sway = Math.sin(this.time * 0.52) * 34;
       const beams = [
-        { x: 250, tx: 465 + sway, color: "rgba(56, 189, 248, 0.14)" },
-        { x: 640, tx: 640 - sway * 0.45, color: "rgba(255, 246, 200, 0.12)" },
-        { x: 1030, tx: 815 - sway, color: "rgba(244, 63, 94, 0.14)" },
+        { x: 240, tx: 455 + sway, wTop: 18, wBot: 225, color: "rgba(56, 189, 248, 0.16)" },
+        { x: 515, tx: 575 - sway * 0.3, wTop: 16, wBot: 195, color: "rgba(255, 250, 224, 0.13)" },
+        { x: 640, tx: 640 - sway * 0.45, wTop: 22, wBot: 260, color: "rgba(255, 246, 200, 0.14)" },
+        { x: 765, tx: 705 + sway * 0.3, wTop: 16, wBot: 195, color: "rgba(255, 250, 224, 0.12)" },
+        { x: 1040, tx: 825 - sway, wTop: 18, wBot: 225, color: "rgba(244, 63, 94, 0.16)" },
       ];
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
       beams.forEach((b) => {
-        const g = ctx.createLinearGradient(b.x, 48, b.tx, 590);
+        const g = ctx.createLinearGradient(b.x, 48, b.tx, 600);
         g.addColorStop(0, b.color);
+        g.addColorStop(0.6, b.color.replace(/[\d.]+\)$/, "0.05)"));
         g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.moveTo(b.x - 18, 52);
-        ctx.lineTo(b.x + 18, 52);
-        ctx.lineTo(b.tx + 215, 610);
-        ctx.lineTo(b.tx - 215, 610);
+        ctx.moveTo(b.x - b.wTop, 52);
+        ctx.lineTo(b.x + b.wTop, 52);
+        ctx.lineTo(b.tx + b.wBot, 615);
+        ctx.lineTo(b.tx - b.wBot, 615);
         ctx.closePath();
         ctx.fill();
       });
+      ctx.restore();
     }
 
     drawDustMotes(ctx) {
       ctx.save();
       this.dustMotes.forEach((m) => {
-        ctx.globalAlpha = m.alpha;
+        const twinkle = 0.55 + 0.45 * Math.sin(this.time * 2.4 + m.phase);
+        ctx.globalAlpha = m.alpha * twinkle;
         ctx.fillStyle = "#fef9c3";
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fill();
       });
       ctx.restore();
+    }
+
+    drawVignette(ctx) {
+      const bleedX = Math.max(400, this.viewport.offsetX / this.viewport.scale + 80);
+      const bleedY = Math.max(180, this.viewport.offsetY / this.viewport.scale + 80);
+      const vg = ctx.createRadialGradient(640, 380, 320, 640, 380, 920);
+      vg.addColorStop(0, "rgba(0,0,0,0)");
+      vg.addColorStop(1, "rgba(3, 5, 12, 0.56)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(-bleedX, -bleedY, VIRTUAL_W + bleedX * 2, VIRTUAL_H + bleedY * 2);
     }
 
     drawRing(ctx, ropeBounce) {
@@ -1458,9 +1688,10 @@
 
       // 1) Ring canvas mat (perspective trapezoid)
       const matGrad = ctx.createLinearGradient(0, backY, 0, frontY);
-      matGrad.addColorStop(0, "#1c283d");
-      matGrad.addColorStop(0.45, "#2b3d59");
-      matGrad.addColorStop(1, "#182336");
+      matGrad.addColorStop(0, "#1c2a42");
+      matGrad.addColorStop(0.42, "#2f4363");
+      matGrad.addColorStop(0.82, "#1f2e47");
+      matGrad.addColorStop(1, "#141f31");
 
       ctx.fillStyle = matGrad;
       ctx.beginPath();
@@ -1471,7 +1702,7 @@
       ctx.closePath();
       ctx.fill();
 
-      // Clip to mat for texture, corner stripes, logo, and glossy pool
+      // Clip to mat for woven texture, corner wedges, center emblem, and specular pool
       ctx.save();
       ctx.clip();
 
@@ -1481,53 +1712,67 @@
       }
 
       // Blue & Red corner canvas floor wedges
-      ctx.fillStyle = "rgba(2, 132, 199, 0.28)";
+      ctx.fillStyle = "rgba(2, 132, 199, 0.34)";
       ctx.beginPath();
       ctx.moveTo(backLeft, backY);
-      ctx.lineTo(backLeft + 150, backY);
-      ctx.lineTo(frontLeft + 80, frontY);
+      ctx.lineTo(backLeft + 165, backY);
+      ctx.lineTo(frontLeft + 92, frontY);
       ctx.lineTo(frontLeft, frontY);
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = "rgba(190, 18, 60, 0.28)";
+      ctx.fillStyle = "rgba(190, 18, 60, 0.34)";
       ctx.beginPath();
       ctx.moveTo(backRight, backY);
-      ctx.lineTo(backRight - 150, backY);
-      ctx.lineTo(frontRight - 80, frontY);
+      ctx.lineTo(backRight - 165, backY);
+      ctx.lineTo(frontRight - 92, frontY);
       ctx.lineTo(frontRight, frontY);
       ctx.closePath();
       ctx.fill();
 
       // Subtle glossy overhead spotlight pool on canvas
-      const spot = ctx.createRadialGradient(640, 495, 24, 640, 495, 430);
-      spot.addColorStop(0, "rgba(255, 255, 255, 0.16)");
-      spot.addColorStop(0.58, "rgba(56, 189, 248, 0.06)");
+      const spot = ctx.createRadialGradient(640, 495, 24, 640, 495, 445);
+      spot.addColorStop(0, "rgba(255, 252, 235, 0.2)");
+      spot.addColorStop(0.55, "rgba(56, 189, 248, 0.08)");
       spot.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = spot;
       ctx.fillRect(0, backY, VIRTUAL_W, frontY - backY);
 
-      // Center championship emblem medallion
-      ctx.strokeStyle = "rgba(250, 204, 21, 0.28)";
+      // Subtle fight canvas scuff arcs near center
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.ellipse(640, 520, 168, 46, 0, 0, Math.PI * 2);
+      ctx.ellipse(540, 565, 58, 12, -0.1, 0, Math.PI * 1.4);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(735, 558, 62, 13, 0.12, 0.4, Math.PI * 1.8);
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+      // Center championship emblem medallion
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.34)";
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.ellipse(640, 518, 178, 48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(640, 520, 134, 34, 0, 0, Math.PI * 2);
+      ctx.ellipse(640, 518, 142, 36, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = "rgba(250, 204, 21, 0.18)";
-      ctx.font = "900 28px system-ui, -apple-system, sans-serif";
+      // Emblem star accents flanking RINGSIDE
+      drawStar(ctx, 516, 518, 5, 11, 5, "rgba(250, 204, 21, 0.28)");
+      drawStar(ctx, 764, 518, 5, 11, 5, "rgba(250, 204, 21, 0.28)");
+
+      ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+      ctx.font = "900 30px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("RINGSIDE", 640, 522);
+      ctx.fillText("RINGSIDE", 640, 520);
 
       // Inner mat trim border line
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(backLeft + 24, backY + 12);
@@ -1539,73 +1784,101 @@
 
       ctx.restore();
 
-      // 2) Back ropes + vertical rope spacers + vibration physics
-      const ropeSpacerXs = [405, 640, 875];
+      // 2) Subtle cast shadow along back edge of mat beneath ropes
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(backLeft, backY + 4);
+      ctx.lineTo(backRight, backY + 4);
+      ctx.stroke();
+
+      // 3) Back ropes + braided highlights + turnbuckles + vertical spacer straps
+      const ropeSpacerXs = [415, 640, 865];
       ropeYs.forEach((ry, i) => {
         const sag = Math.sin(this.time * 24) * ropeBounce * (i === 1 ? 0.85 : 1);
-        const startX = backLeft + 10;
-        const endX = backRight - 10;
+        const startX = backLeft + 12;
+        const endX = backRight - 12;
 
         // Soft drop shadow behind rope
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
-        ctx.lineWidth = 10;
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.42)";
+        ctx.lineWidth = 11.5;
         ctx.beginPath();
-        ctx.moveTo(startX, ry + 3);
-        ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 13 + sag, endX, ry + 3);
+        ctx.moveTo(startX, ry + 4);
+        ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 14 + sag, endX, ry + 4);
+        ctx.stroke();
+
+        // Dark outer rope border for crisp cylindrical look
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.36)";
+        ctx.lineWidth = 9.5;
+        ctx.beginPath();
+        ctx.moveTo(startX, ry);
+        ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 10 + sag, endX, ry);
         ctx.stroke();
 
         // Main colored rope
         ctx.strokeStyle = ropeColors[i];
-        ctx.lineWidth = 7.5;
+        ctx.lineWidth = 7;
         ctx.beginPath();
         ctx.moveTo(startX, ry);
         ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 10 + sag, endX, ry);
         ctx.stroke();
 
         // Top specular highlight
-        ctx.strokeStyle = "rgba(255,255,255,0.34)";
+        ctx.strokeStyle = "rgba(255,255,255,0.42)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(startX, ry - 2);
         ctx.quadraticCurveTo(VIRTUAL_W * 0.5, ry + 8 + sag, endX, ry - 2);
         ctx.stroke();
 
-        // Metallic turnbuckle connectors at both ends
-        ctx.fillStyle = "#cbd5e1";
-        ctx.fillRect(backLeft - 4, ry - 4, 22, 8);
-        ctx.fillRect(backRight - 18, ry - 4, 22, 8);
+        // Turnbuckle hardware (steel tension screw + vinyl sleeve boot)
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(backLeft - 4, ry - 4, 24, 8);
+        ctx.fillRect(backRight - 20, ry - 4, 24, 8);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(backLeft + 14, ry - 5, 14, 10);
+        ctx.fillRect(backRight - 28, ry - 5, 14, 10);
       });
 
-      // Vertical canvas spacer straps on back ropes
+      // Vertical stitched canvas spacer straps connecting the 3 back ropes
       ropeSpacerXs.forEach((sx) => {
         const sag = Math.sin(this.time * 24) * ropeBounce * 0.65;
-        ctx.fillStyle = "rgba(241, 245, 249, 0.85)";
-        ctx.fillRect(sx - 3, ropeYs[0] + 6 + sag * 0.5, 6, ropeYs[2] - ropeYs[0] + 2);
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillRect(sx - 4, ropeYs[0] + 6 + sag * 0.5, 8, ropeYs[2] - ropeYs[0] + 2);
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(sx - 4, ropeYs[0] + 6 + sag * 0.5, 8, ropeYs[2] - ropeYs[0] + 2);
       });
 
-      // 3) Side perspective ropes (receding toward viewer on left & right)
+      // 4) Side perspective ropes (receding toward viewer on left & right)
       ropeYs.forEach((ry, i) => {
         const fy = frontRopeYs[i];
         const sag = Math.sin(this.time * 20 + i) * ropeBounce * 0.45;
-        ctx.strokeStyle = ropeColors[i];
-        ctx.lineWidth = 9;
         ctx.lineCap = "round";
 
-        // Left side rope
+        // Shadow under side rope
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.32)";
+        ctx.lineWidth = 13;
+        ctx.beginPath();
+        ctx.moveTo(backLeft, ry + 4);
+        ctx.quadraticCurveTo(100, (ry + fy) * 0.5 + 4 + sag, -14, fy + 4);
+        ctx.moveTo(backRight, ry + 4);
+        ctx.quadraticCurveTo(1180, (ry + fy) * 0.5 + 4 + sag, VIRTUAL_W + 14, fy + 4);
+        ctx.stroke();
+
+        // Main colored side rope
+        ctx.strokeStyle = ropeColors[i];
+        ctx.lineWidth = 9.5;
         ctx.beginPath();
         ctx.moveTo(backLeft, ry);
         ctx.quadraticCurveTo(100, (ry + fy) * 0.5 + sag, -14, fy);
-        ctx.stroke();
-
-        // Right side rope
-        ctx.beginPath();
         ctx.moveTo(backRight, ry);
         ctx.quadraticCurveTo(1180, (ry + fy) * 0.5 + sag, VIRTUAL_W + 14, fy);
         ctx.stroke();
 
-        // Glossy sheen
-        ctx.strokeStyle = "rgba(255,255,255,0.28)";
-        ctx.lineWidth = 2.2;
+        // Glossy sheen highlight
+        ctx.strokeStyle = "rgba(255,255,255,0.34)";
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(backLeft, ry - 2);
         ctx.quadraticCurveTo(100, (ry + fy) * 0.5 - 2 + sag, -14, fy - 2);
@@ -1614,65 +1887,161 @@
         ctx.stroke();
       });
 
-      // 4) Back Corner Posts (Blue left corner, Red right corner)
-      this.drawCornerPost(ctx, backLeft, 232, 174, "#0284c7", "#38bdf8");
-      this.drawCornerPost(ctx, backRight, 232, 174, "#be123c", "#f43f5e");
+      // Side perspective rope spacer straps (1 per side)
+      const drawSideSpacer = (t) => {
+        const lx = lerp(backLeft, -14, t);
+        const rx = lerp(backRight, VIRTUAL_W + 14, t);
+        const topY = lerp(ropeYs[0], frontRopeYs[0], t);
+        const botY = lerp(ropeYs[2], frontRopeYs[2], t);
+        ctx.fillStyle = "rgba(241, 245, 249, 0.85)";
+        ctx.fillRect(lx - 4, topY, 8, botY - topY);
+        ctx.fillRect(rx - 4, topY, 8, botY - topY);
+      };
+      drawSideSpacer(0.42);
 
-      // 5) Front Ring Apron Skirt (full-bleed edge-to-edge)
+      // 5) Corner stools tucked neatly beside the back corner posts (authentic ringside detail!)
+      this.drawCornerStool(ctx, backLeft + 52, backY + 2, "#0284c7");
+      this.drawCornerStool(ctx, backRight - 52, backY + 2, "#be123c");
+
+      // 6) Back Corner Posts (Blue left corner, Red right corner)
+      this.drawCornerPost(ctx, backLeft, 224, 184, "#0284c7", "#38bdf8");
+      this.drawCornerPost(ctx, backRight, 224, 184, "#be123c", "#f43f5e");
+
+      // 7) Front Ring Apron Skirt (full-bleed edge-to-edge)
       const apronGrad = ctx.createLinearGradient(0, frontY, 0, VIRTUAL_H);
-      apronGrad.addColorStop(0, "#10192c");
-      apronGrad.addColorStop(1, "#060912");
+      apronGrad.addColorStop(0, "#121c30");
+      apronGrad.addColorStop(0.6, "#090f1d");
+      apronGrad.addColorStop(1, "#04070e");
       ctx.fillStyle = apronGrad;
       ctx.fillRect(-bleedX, frontY, VIRTUAL_W + bleedX * 2, VIRTUAL_H - frontY + bleedY);
 
-      // Gold top apron trim bar
+      // Subtle vertical vinyl skirt fold highlights
+      ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
+      for (let x = -bleedX; x < VIRTUAL_W + bleedX; x += 64) {
+        ctx.fillRect(x, frontY + 8, 12, VIRTUAL_H - frontY + bleedY);
+      }
+
+      // Blue/Gold/Red championship top apron trim bar
       const trimGrad = ctx.createLinearGradient(0, frontY, VIRTUAL_W, frontY);
       trimGrad.addColorStop(0, "#0284c7");
-      trimGrad.addColorStop(0.22, "#facc15");
-      trimGrad.addColorStop(0.78, "#facc15");
-      trimGrad.addColorStop(1, "#f43f5e");
+      trimGrad.addColorStop(0.18, "#38bdf8");
+      trimGrad.addColorStop(0.24, "#facc15");
+      trimGrad.addColorStop(0.76, "#facc15");
+      trimGrad.addColorStop(0.82, "#f43f5e");
+      trimGrad.addColorStop(1, "#be123c");
       ctx.fillStyle = trimGrad;
-      ctx.fillRect(-bleedX, frontY, VIRTUAL_W + bleedX * 2, 6);
+      ctx.fillRect(-bleedX, frontY, VIRTUAL_W + bleedX * 2, 7);
 
-      // Repeating apron branding typography
+      // Thin secondary gold stripe near bottom of apron
+      ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+      ctx.fillRect(-bleedX, frontY + 74, VIRTUAL_W + bleedX * 2, 2);
+
+      // Repeating apron branding typography with subtle dividers
       ctx.save();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
       ctx.font = "900 32px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       [210, 640, 1070].forEach((tx) => {
-        ctx.fillText("RINGSIDE", tx, frontY + 46);
+        ctx.fillText("RINGSIDE", tx, frontY + 42);
+      });
+      ctx.fillStyle = "rgba(250, 204, 21, 0.26)";
+      [425, 855].forEach((dx) => {
+        drawStar(ctx, dx, frontY + 42, 4, 8, 3.5, "rgba(250, 204, 21, 0.28)");
       });
       ctx.restore();
     }
 
-    drawCornerPost(ctx, x, topY, height, darkColor, brightColor) {
-      // Steel post column
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(x - 10, topY, 20, height);
-      // Post cap
-      ctx.fillStyle = "#94a3b8";
+    drawForegroundPosts(ctx) {
+      // Subtle foreground corner post edges framing the ring cleanly without obstructing fighters
+      const posts = [
+        { x: 0, dark: "#0c4a6e", bright: "#0284c7" },
+        { x: VIRTUAL_W, dark: "#881337", bright: "#be123c" },
+      ];
+      posts.forEach((p) => {
+        ctx.save();
+        const grad = ctx.createLinearGradient(p.x - 16, 0, p.x + 16, 0);
+        grad.addColorStop(0, p.dark);
+        grad.addColorStop(0.5, p.bright);
+        grad.addColorStop(1, p.dark);
+        ctx.fillStyle = grad;
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(p.x - 18, 290, 36, 360);
+        ctx.restore();
+      });
+    }
+
+    drawCornerStool(ctx, x, y, color) {
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      // Legs
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(x, topY, 13, 5, 0, 0, Math.PI * 2);
+      ctx.moveTo(x - 14, y - 2);
+      ctx.lineTo(x - 10, y - 28);
+      ctx.moveTo(x + 14, y - 2);
+      ctx.lineTo(x + 10, y - 28);
+      ctx.stroke();
+      // Padded round seat
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y - 29, 17, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawCornerPost(ctx, x, topY, height, darkColor, brightColor) {
+      // Steel post column with specular shine
+      const poleGrad = ctx.createLinearGradient(x - 11, 0, x + 11, 0);
+      poleGrad.addColorStop(0, "#334155");
+      poleGrad.addColorStop(0.42, "#cbd5e1");
+      poleGrad.addColorStop(1, "#1e293b");
+      ctx.fillStyle = poleGrad;
+      ctx.fillRect(x - 11, topY, 22, height);
+
+      // Rounded brass/chrome post finial cap
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.ellipse(x, topY, 14, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(x, topY - 4, 5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Padded corner cushion
-      const grad = ctx.createLinearGradient(x - 19, topY, x + 19, topY);
+      // Heavy quilted padded corner cushion
+      const grad = ctx.createLinearGradient(x - 21, topY, x + 21, topY);
       grad.addColorStop(0, darkColor);
-      grad.addColorStop(0.48, brightColor);
+      grad.addColorStop(0.45, brightColor);
       grad.addColorStop(1, darkColor);
       ctx.fillStyle = grad;
       ctx.beginPath();
-      roundRectPath(ctx, x - 19, topY + 30, 38, height - 38, 10);
+      roundRectPath(ctx, x - 21, topY + 28, 42, height - 36, 11);
       ctx.fill();
 
-      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.strokeStyle = "rgba(0,0,0,0.4)";
       ctx.lineWidth = 2;
       ctx.stroke();
 
+      // White horizontal stitched strap bands across the corner pad
+      ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+      [58, 108, 152].forEach((offset) => {
+        ctx.fillRect(x - 20, topY + offset, 40, 4);
+      });
+
+      // Vertical glossy crease highlight
+      ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.fillRect(x - 5, topY + 34, 6, height - 48);
+
       // Base ring skirt collar
-      ctx.fillStyle = "#0f172a";
-      ctx.fillRect(x - 22, topY + height - 10, 44, 12);
+      ctx.fillStyle = "#0b1120";
+      ctx.fillRect(x - 25, topY + height - 10, 50, 13);
+      ctx.fillStyle = "rgba(250, 204, 21, 0.55)";
+      ctx.fillRect(x - 25, topY + height - 10, 50, 2.5);
     }
 
     drawTimingCue(ctx, cue, diff) {
