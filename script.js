@@ -145,17 +145,17 @@
       roundSeconds: 60,
       restSeconds: 10,
       enemyHp: 160,
-      // Slow opponent animation speed & forgiving attack timing windows
-      enemyAnimSpeed: 0.82,
-      cueDurationMin: 1.15,
-      cueDurationMax: 1.4,
-      cueGapMin: 0.78,
-      cueGapMax: 1.15,
-      perfectWindow: 0.16,
-      goodWindow: 0.3,
-      enemyDamage: 10,
-      attackIntervalMin: 3.6,
-      attackIntervalMax: 4.8,
+      // Very slow, welcoming start with forgiving timing windows (ramps up gently across rounds)
+      enemyAnimSpeed: 0.68,
+      cueDurationMin: 1.55,
+      cueDurationMax: 1.9,
+      cueGapMin: 0.85,
+      cueGapMax: 1.25,
+      perfectWindow: 0.22,
+      goodWindow: 0.42,
+      enemyDamage: 7,
+      attackIntervalMin: 4.4,
+      attackIntervalMax: 5.8,
       maxConsecutiveAttacks: 1,
       comboChainDelay: null,
       enemyScaleX: 1.09,
@@ -3828,28 +3828,28 @@
         ctx.stroke();
       }
 
-      // Action / NOW! label + crisp rounded keycap pill inside target disc
+      // Clear pulsing outer warning halo for incoming rival attacks
+      if (cue.enemyAttack) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 12);
+        ctx.strokeStyle = cue.enemyAttack.color;
+        ctx.globalAlpha = 0.3 + pulse * 0.45;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(x, y, targetR + 28 + pulse * 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // Clean, symbol-free action / NOW! label centered inside the target disc
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 0;
       ctx.fillStyle = inPerfect ? "#fde047" : "#ffffff";
-      ctx.font = "900 18px Impact, 'Arial Black', system-ui, sans-serif";
+      ctx.font = inPerfect
+        ? "900 22px Impact, 'Arial Black', system-ui, sans-serif"
+        : "900 18px Impact, 'Arial Black', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(inPerfect ? "NOW!" : meta.label, x, y - 9);
-
-      const pillText = meta.keyHint;
-      ctx.font = "800 11px ui-monospace, Menlo, monospace";
-      const pw = Math.max(46, ctx.measureText(pillText).width + 14);
-      ctx.fillStyle = inPerfect ? "#fde047" : "rgba(255, 255, 255, 0.14)";
-      ctx.strokeStyle = inPerfect ? "#fef08a" : meta.color;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      roundRectPath(ctx, x - pw * 0.5, y + 6, pw, 18, 999);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = inPerfect ? "#1a0f02" : "#ffffff";
-      ctx.fillText(pillText, x, y + 15.5);
+      ctx.fillText(inPerfect ? "NOW!" : meta.label, x, y + 1);
 
       ctx.restore();
     }
@@ -3961,12 +3961,12 @@
       ctx.fill();
       ctx.shadowBlur = 0;
 
-      // Prompt pill tag cleanly above bar
+      // Clean prompt pill tag above bar (no extra key-symbol clutter)
       const tagText = inPerfect
-        ? `★ NOW!  ${meta.label} [${meta.keyHint}] ★`
+        ? `★ NOW!  ${meta.label} ★`
         : cue.enemyAttack
-          ? `WARNING: ${cue.enemyAttack.label}  →  ${meta.label} [${meta.keyHint}]`
-          : `${meta.label}  [${meta.keyHint}]`;
+          ? `WATCH OUT: ${cue.enemyAttack.label}  →  ${meta.label}`
+          : meta.label;
       ctx.font = "900 12px ui-monospace, Menlo, monospace";
       const tagW = Math.max(180, ctx.measureText(tagText).width + 24);
       ctx.fillStyle = "rgba(5, 8, 18, 0.9)";
@@ -4831,10 +4831,24 @@
       return ENEMY_ATTACKS[chosenKey];
     }
 
+    /**
+     * Returns 0.0 -> 1.0 progressive pacing factor across a Beginner match so
+     * Round 1 starts slow & welcoming, then gently ramps up to keep fights exciting.
+     */
+    getBeginnerPaceFactor() {
+      if (this.diffKey !== "beginner") return 0;
+      const totalRounds = Math.max(1, this.diff.rounds);
+      const roundProg = clamp(1 - this.roundTimeLeft / Math.max(1, this.diff.roundSeconds), 0, 1);
+      return clamp((this.round - 1 + roundProg) / totalRounds, 0, 1);
+    }
+
     /** Spawn either a player offense opening, a counter uppercut, or a telegraphed rival attack. */
     spawnCue(forceEnemyAttack = false) {
       let type;
       let enemyAttack = null;
+      const pace = this.getBeginnerPaceFactor();
+      const durScale = this.diffKey === "beginner" ? 1 - pace * 0.22 : 1;
+      const intervalScale = this.diffKey === "beginner" ? 1 - pace * 0.2 : 1;
 
       if (this.forceCounterNext) {
         type = "counter";
@@ -4848,18 +4862,18 @@
         if (this.enemyAttacksInRow < this.diff.maxConsecutiveAttacks && this.diff.comboChainDelay !== null) {
           this.enemyAttackTimer = this.diff.comboChainDelay;
         } else {
-          this.enemyAttackTimer = rand(this.diff.attackIntervalMin, this.diff.attackIntervalMax);
+          this.enemyAttackTimer = rand(this.diff.attackIntervalMin, this.diff.attackIntervalMax) * intervalScale;
         }
       } else {
         type = Math.random() < 0.58 ? "jab" : "heavy";
         this.enemyAttacksInRow = 0;
       }
 
-      const baseDur = rand(this.diff.cueDurationMin, this.diff.cueDurationMax);
+      const baseDur = rand(this.diff.cueDurationMin, this.diff.cueDurationMax) * durScale;
       const dur = enemyAttack
         ? baseDur * enemyAttack.durationScale
         : type === "counter"
-          ? Math.max(0.75, this.diff.cueDurationMin)
+          ? Math.max(0.75, this.diff.cueDurationMin * durScale)
           : baseDur;
 
       this.activeCue = {
