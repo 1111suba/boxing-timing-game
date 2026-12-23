@@ -750,9 +750,51 @@ body.is-fullscreen #btn-fullscreen .icon-fs-exit { display: block; }
   color: var(--gold);
 }
 
+.diff-stats {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 2px 3px;
+  padding: 0 4px;
+}
+
+.diff-stat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 800;
+  color: rgba(226, 232, 240, 0.72);
+}
+
+.diff-stat span {
+  width: 22px;
+  text-align: left;
+  flex-shrink: 0;
+}
+
+.dbar {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  display: block;
+}
+
+.dbar b {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--card-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--card-accent) 65%, transparent);
+}
+
 .diff-meta {
   font-family: var(--font-mono);
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   color: var(--text-muted);
 }
 

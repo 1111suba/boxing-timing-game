@@ -4823,10 +4823,26 @@
       this.showOverlay("title");
     }
 
-    /** Select a varied opponent attack without repeating the same move consecutively. */
+    /**
+     * Select an opponent attack tailored to each difficulty:
+     * - Beginner: favors readable straight jabs with occasional hooks
+     * - Medium: balanced, varied rotation of all 3 attacks (no back-to-back repeats)
+     * - Advanced: unpredictable mix including aggressive hooks & uppercuts
+     */
     pickEnemyAttack() {
-      const candidates = ENEMY_ATTACK_KEYS.filter((k) => k !== this.lastEnemyAttackKey);
-      const chosenKey = candidates[Math.floor(Math.random() * candidates.length)];
+      let chosenKey;
+      if (this.diffKey === "beginner") {
+        const r = Math.random();
+        chosenKey = r < 0.65 ? "straight_jab" : r < 0.9 ? "power_hook" : "sky_uppercut";
+      } else if (this.diffKey === "advanced") {
+        // Fully unpredictable: can even repeat or chain high-threat attacks
+        const r = Math.random();
+        chosenKey = r < 0.34 ? "straight_jab" : r < 0.67 ? "power_hook" : "sky_uppercut";
+      } else {
+        // Medium: varied attacks without repeating the same move consecutively
+        const candidates = ENEMY_ATTACK_KEYS.filter((k) => k !== this.lastEnemyAttackKey);
+        chosenKey = candidates[Math.floor(Math.random() * candidates.length)];
+      }
       this.lastEnemyAttackKey = chosenKey;
       return ENEMY_ATTACKS[chosenKey];
     }
@@ -4861,6 +4877,7 @@
         // On Advanced (comboChainDelay set), schedule a rapid chained follow-up attack!
         if (this.enemyAttacksInRow < this.diff.maxConsecutiveAttacks && this.diff.comboChainDelay !== null) {
           this.enemyAttackTimer = this.diff.comboChainDelay;
+          this.vfx.spawnPopup(this.enemy.baseX - 20, this.enemy.baseY - 340, "COMBO!", "#fb7185", 1.05);
         } else {
           this.enemyAttackTimer = rand(this.diff.attackIntervalMin, this.diff.attackIntervalMax) * intervalScale;
         }
