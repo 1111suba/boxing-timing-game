@@ -3828,12 +3828,15 @@
         ctx.stroke();
       }
 
-      // Clear pulsing outer warning halo for incoming rival attacks
-      if (cue.enemyAttack) {
+      // Guidance scaled by difficulty:
+      // - Beginner: full pulsing outer warning halo + clear label
+      // - Medium: crisp ring + clean action label
+      // - Advanced: minimal warning halo (read opponent windup closely)
+      if (cue.enemyAttack && diff.label === "Beginner") {
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 12);
         ctx.strokeStyle = cue.enemyAttack.color;
-        ctx.globalAlpha = 0.3 + pulse * 0.45;
-        ctx.lineWidth = 4;
+        ctx.globalAlpha = 0.36 + pulse * 0.5;
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.arc(x, y, targetR + 28 + pulse * 10, 0, Math.PI * 2);
         ctx.stroke();
@@ -3841,15 +3844,22 @@
       }
 
       // Clean, symbol-free action / NOW! label centered inside the target disc
+      const cueLabel = inPerfect
+        ? "NOW!"
+        : diff.label === "Advanced" && cue.enemyAttack
+          ? "!"
+          : meta.label;
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 0;
       ctx.fillStyle = inPerfect ? "#fde047" : "#ffffff";
       ctx.font = inPerfect
         ? "900 22px Impact, 'Arial Black', system-ui, sans-serif"
-        : "900 18px Impact, 'Arial Black', system-ui, sans-serif";
+        : diff.label === "Advanced" && cue.enemyAttack
+          ? "900 28px Impact, 'Arial Black', system-ui, sans-serif"
+          : "900 18px Impact, 'Arial Black', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(inPerfect ? "NOW!" : meta.label, x, y + 1);
+      ctx.fillText(cueLabel, x, y + 1);
 
       ctx.restore();
     }
@@ -3961,12 +3971,25 @@
       ctx.fill();
       ctx.shadowBlur = 0;
 
-      // Clean prompt pill tag above bar (no extra key-symbol clutter)
-      const tagText = inPerfect
-        ? `★ NOW!  ${meta.label} ★`
-        : cue.enemyAttack
-          ? `WATCH OUT: ${cue.enemyAttack.label}  →  ${meta.label}`
-          : meta.label;
+      // Difficulty-scaled prompt pill tag above bar (no extra key-symbol clutter)
+      const tagText =
+        diff.label === "Beginner"
+          ? inPerfect
+            ? `★ NOW!  TAP ${meta.label} ★`
+            : cue.enemyAttack
+              ? `WATCH OUT: ${cue.enemyAttack.label}  →  ${meta.label}`
+              : `GET READY: ${meta.label}`
+          : diff.label === "Advanced"
+            ? inPerfect
+              ? "★ NOW! ★"
+              : cue.enemyAttack
+                ? "REACT!"
+                : meta.label
+            : inPerfect
+              ? `★ NOW!  ${meta.label} ★`
+              : cue.enemyAttack
+                ? `${cue.enemyAttack.label}  →  ${meta.label}`
+                : meta.label;
       ctx.font = "900 12px ui-monospace, Menlo, monospace";
       const tagW = Math.max(180, ctx.measureText(tagText).width + 24);
       ctx.fillStyle = "rgba(5, 8, 18, 0.9)";
