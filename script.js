@@ -2822,20 +2822,117 @@
 
       // 3) Layered 2D Boxing Scene (Back → Mid → Foreground)
       this.drawArenaBackdrop(ctx);
-      this.drawCrowd(ctx);
-      this.drawSpotlights(ctx);
 
-      // Unique per-level arena atmosphere tint (Gym / Fight Night / Title Arena)
-      ctx.save();
-      const themeColor =
-        game.diffKey === "beginner"
-          ? "rgba(245, 158, 11, 0.08)" // Warm neighborhood gym amber
-          : game.diffKey === "advanced"
-            ? "rgba(225, 29, 72, 0.12)" // Dramatic championship crimson
-            : "rgba(56, 189, 248, 0.07)"; // Electric downtown fight night blue
-      ctx.fillStyle = themeColor;
-      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
-      ctx.restore();
+      if (game.diffKey === "beginner") {
+        // ---- BEGINNER: TRAINING GYM (warm walls, hanging lamps, calm atmosphere) ----
+        ctx.save();
+        const gymWall = ctx.createLinearGradient(0, 0, 0, 420);
+        gymWall.addColorStop(0, "rgba(42, 24, 14, 0.72)");
+        gymWall.addColorStop(0.65, "rgba(78, 44, 22, 0.42)");
+        gymWall.addColorStop(1, "rgba(28, 18, 12, 0.5)");
+        ctx.fillStyle = gymWall;
+        ctx.fillRect(0, 0, VIRTUAL_W, 420);
+
+        // Subtle vertical gym wall panels / brick ribs
+        ctx.strokeStyle = "rgba(255, 200, 130, 0.06)";
+        ctx.lineWidth = 2;
+        for (let x = 80; x < VIRTUAL_W; x += 120) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 380);
+          ctx.stroke();
+        }
+
+        // Warm hanging gym lamps
+        [290, 640, 990].forEach((lx) => {
+          ctx.strokeStyle = "#1c1917";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(lx, 0);
+          ctx.lineTo(lx, 62);
+          ctx.stroke();
+
+          ctx.fillStyle = "#44403c";
+          ctx.beginPath();
+          ctx.moveTo(lx - 28, 80);
+          ctx.lineTo(lx + 28, 80);
+          ctx.lineTo(lx + 16, 62);
+          ctx.lineTo(lx - 16, 62);
+          ctx.closePath();
+          ctx.fill();
+
+          const lampGlow = ctx.createRadialGradient(lx, 84, 4, lx, 150, 210);
+          lampGlow.addColorStop(0, "rgba(253, 224, 71, 0.34)");
+          lampGlow.addColorStop(0.5, "rgba(245, 158, 11, 0.14)");
+          lampGlow.addColorStop(1, "rgba(245, 158, 11, 0)");
+          ctx.fillStyle = lampGlow;
+          ctx.beginPath();
+          ctx.arc(lx, 150, 210, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+
+        // Calm intimate crowd silhouette
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        this.drawCrowd(ctx);
+        ctx.restore();
+      } else if (game.diffKey === "advanced") {
+        // ---- ADVANCED: FINAL BOSS ARENA (dramatic crimson/indigo beams & heat haze) ----
+        ctx.save();
+        const bossBg = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        bossBg.addColorStop(0, "rgba(45, 6, 22, 0.78)");
+        bossBg.addColorStop(0.55, "rgba(30, 12, 54, 0.45)");
+        bossBg.addColorStop(1, "rgba(88, 12, 28, 0.48)");
+        ctx.fillStyle = bossBg;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        ctx.restore();
+
+        this.drawCrowd(ctx);
+        this.drawSpotlights(ctx);
+
+        // Sweeping crimson & gold boss laser beams
+        ctx.save();
+        const sweep = Math.sin(this.time * 1.1) * 140;
+        const beams = [
+          { x: 180, tx: 520 + sweep, c: "rgba(244, 63, 94, 0.18)" },
+          { x: 1100, tx: 760 - sweep, c: "rgba(244, 63, 94, 0.18)" },
+          { x: 640, tx: 640 + sweep * 0.6, c: "rgba(250, 204, 21, 0.16)" },
+        ];
+        beams.forEach((b) => {
+          const g = ctx.createLinearGradient(b.x, 0, b.tx, 520);
+          g.addColorStop(0, b.c);
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(b.x - 18, 0);
+          ctx.lineTo(b.x + 18, 0);
+          ctx.lineTo(b.tx + 120, 520);
+          ctx.lineTo(b.tx - 120, 520);
+          ctx.closePath();
+          ctx.fill();
+        });
+
+        // Subtle crimson floor energy haze
+        const haze = ctx.createLinearGradient(0, 440, 0, VIRTUAL_H);
+        haze.addColorStop(0, "rgba(225, 29, 72, 0)");
+        haze.addColorStop(1, "rgba(225, 29, 72, 0.24)");
+        ctx.fillStyle = haze;
+        ctx.fillRect(0, 440, VIRTUAL_W, VIRTUAL_H - 440);
+        ctx.restore();
+      } else {
+        // ---- MEDIUM: CHAMPIONSHIP STADIUM (full crowd + bright spotlights) ----
+        this.drawCrowd(ctx);
+        this.drawSpotlights(ctx);
+
+        ctx.save();
+        const stadiumGlow = ctx.createRadialGradient(VIRTUAL_W * 0.5, 160, 40, VIRTUAL_W * 0.5, 220, 620);
+        stadiumGlow.addColorStop(0, "rgba(56, 189, 248, 0.14)");
+        stadiumGlow.addColorStop(1, "rgba(15, 23, 42, 0)");
+        ctx.fillStyle = stadiumGlow;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        ctx.restore();
+      }
 
       this.drawRing(ctx, game.vfx.ropeBounce);
 
