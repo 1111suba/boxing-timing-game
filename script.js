@@ -4183,6 +4183,7 @@
         endPerfects: document.getElementById("end-perfects"),
         endCombo: document.getElementById("end-combo"),
         newBestBanner: document.getElementById("new-best-banner"),
+        btnNextLevel: document.getElementById("btn-next-level"),
         btnRematch: document.getElementById("btn-rematch"),
         btnEndTitle: document.getElementById("btn-end-title"),
         actionBtns: {
@@ -4291,6 +4292,17 @@
       this.dom.btnHelp.addEventListener("click", () => { this.audio.playClick(680); this.toggleInstructions(); });
       this.dom.btnHowToPlay.addEventListener("click", () => { this.audio.playClick(680); this.openInstructions(); });
       this.dom.btnCloseInstructions.addEventListener("click", () => { this.audio.playClick(540); this.closeInstructions(); });
+      this.dom.btnNextLevel.addEventListener("click", () => {
+        const order = ["beginner", "medium", "advanced"];
+        const idx = order.indexOf(this.diffKey);
+        if (idx >= 0 && idx < order.length - 1) {
+          this.diffKey = order[idx + 1];
+          this.diff = DIFFICULTIES[this.diffKey];
+          this.dom.diffBtns.forEach((b) => b.classList.toggle("active", b.dataset.diff === this.diffKey));
+          this.dom.enemyName.textContent = this.diff.enemyName;
+          this.startMatch();
+        }
+      });
       this.dom.btnRematch.addEventListener("click", () => this.startMatch());
       this.dom.btnRestartPause.addEventListener("click", () => this.startMatch());
       this.dom.btnNextRound.addEventListener("click", () => this.beginRound(this.round + 1));
@@ -5229,6 +5241,15 @@
       this.dom.endPerfects.textContent = String(this.perfects);
       this.dom.endCombo.textContent = String(this.maxCombo);
       this.dom.newBestBanner.hidden = !isNewBest;
+
+      // Show Next Level ONLY after winning (and when a higher level exists)
+      const hasNextLevel = this.diffKey !== "advanced";
+      this.dom.btnNextLevel.hidden = !(playerWon && hasNextLevel);
+      const resultCard = this.dom.overlayGameover.querySelector(".result-card");
+      if (resultCard) {
+        resultCard.classList.toggle("is-win", playerWon);
+        resultCard.classList.toggle("is-loss", !playerWon);
+      }
 
       this.clearGameoverTimeout();
       this.gameoverTimeout = setTimeout(() => {

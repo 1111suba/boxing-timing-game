@@ -424,19 +424,19 @@
           <p id="result-subtitle" class="result-subtitle">You dropped Iron Jaw in Round 2!</p>
 
           <div class="stats-grid stats-grid-4">
-            <div class="stat-box">
+            <div class="stat-box stat-score">
               <span class="stat-val" id="end-score">0</span>
               <span class="stat-lbl">Score</span>
             </div>
-            <div class="stat-box">
+            <div class="stat-box stat-accuracy">
               <span class="stat-val" id="end-accuracy">0%</span>
               <span class="stat-lbl">Accuracy</span>
             </div>
-            <div class="stat-box">
+            <div class="stat-box stat-perfects">
               <span class="stat-val" id="end-perfects">0</span>
-              <span class="stat-lbl">Perfects</span>
+              <span class="stat-lbl">Perfect Hits</span>
             </div>
-            <div class="stat-box">
+            <div class="stat-box stat-combo">
               <span class="stat-val" id="end-combo">0</span>
               <span class="stat-lbl">Max Combo</span>
             </div>
@@ -445,11 +445,15 @@
           <div id="new-best-banner" class="new-best-banner" hidden>★ NEW BEST SCORE! ★</div>
 
           <div class="modal-actions">
+            <button id="btn-next-level" class="cta-btn cta-next-level" type="button" hidden>
+              <span class="cta-shine" aria-hidden="true"></span>
+              <span class="cta-label">NEXT LEVEL →</span>
+            </button>
             <button id="btn-rematch" class="cta-btn" type="button">
               <span class="cta-shine" aria-hidden="true"></span>
               <span class="cta-label">REMATCH</span>
             </button>
-            <button id="btn-end-title" class="ghost-btn" type="button">Change Opponent</button>
+            <button id="btn-end-title" class="ghost-btn" type="button">Choose Level</button>
           </div>
         </div>
       </section>
