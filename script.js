@@ -2824,6 +2824,19 @@
       this.drawArenaBackdrop(ctx);
       this.drawCrowd(ctx);
       this.drawSpotlights(ctx);
+
+      // Unique per-level arena atmosphere tint (Gym / Fight Night / Title Arena)
+      ctx.save();
+      const themeColor =
+        game.diffKey === "beginner"
+          ? "rgba(245, 158, 11, 0.08)" // Warm neighborhood gym amber
+          : game.diffKey === "advanced"
+            ? "rgba(225, 29, 72, 0.12)" // Dramatic championship crimson
+            : "rgba(56, 189, 248, 0.07)"; // Electric downtown fight night blue
+      ctx.fillStyle = themeColor;
+      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+      ctx.restore();
+
       this.drawRing(ctx, game.vfx.ropeBounce);
 
       // Fighters (draw opponent first so player's foreground punches pop)
